@@ -1,0 +1,95 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+  command = "echo 'static site — no build step'"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Section pages: /world, /india, /sports … all use category.html.
+# If you add a NEW category in admin, it works at /category/<slug> automatically
+# (add a line here too if you want the short /<slug> address).
+[[redirects]]
+  from = "/category/:slug"
+  to = "/category.html"
+  status = 200
+[[redirects]]
+  from = "/world"
+  to = "/category.html"
+  status = 200
+[[redirects]]
+  from = "/india"
+  to = "/category.html"
+  status = 200
+[[redirects]]
+  from = "/business"
+  to = "/category.html"
+  status = 200
+[[redirects]]
+  from = "/technology"
+  to = "/category.html"
+  status = 200
+[[redirects]]
+  from = "/science"
+  to = "/category.html"
+  status = 200
+[[redirects]]
+  from = "/environment"
+  to = "/category.html"
+  status = 200
+[[redirects]]
+  from = "/sports"
+  to = "/category.html"
+  status = 200
+[[redirects]]
+  from = "/entertainment"
+  to = "/category.html"
+  status = 200
+[[redirects]]
+  from = "/health"
+  to = "/category.html"
+  status = 200
+
+[[redirects]]
+  from = "/about"
+  to = "/about.html"
+  status = 200
+[[redirects]]
+  from = "/contact"
+  to = "/contact.html"
+  status = 200
+[[redirects]]
+  from = "/advertise"
+  to = "/advertise.html"
+  status = 200
+[[redirects]]
+  from = "/privacy"
+  to = "/privacy.html"
+  status = 200
+[[redirects]]
+  from = "/archive"
+  to = "/archive.html"
+  status = 200
+[[redirects]]
+  from = "/profile"
+  to = "/profile.html"
+  status = 200
+[[redirects]]
+  from = "/search"
+  to = "/search.html"
+  status = 200
+[[redirects]]
+  from = "/admin"
+  to = "/admin/index.html"
+  status = 200
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/admin/*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Cache-Control = "no-store"

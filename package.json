@@ -1,0 +1,20 @@
+{
+  "name": "globalpulse",
+  "private": true,
+  "type": "module",
+  "description": "GlobalPulse news site — Netlify + Supabase",
+  "scripts": {
+    "autopublish": "node scripts/autopublish.mjs",
+    "autopublish:dry": "DRY_RUN=1 node scripts/autopublish.mjs",
+    "instagram": "node scripts/instagram.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "rss-parser": "^3.13.0",
+    "@napi-rs/canvas": "^1.2.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
