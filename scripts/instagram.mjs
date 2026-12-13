@@ -74,7 +74,8 @@ const F = f => path.join(here, 'fonts', f);
 GlobalFonts.registerFromPath(F('PlayfairDisplay_700Bold.ttf'), 'Playfair Display');
 for (const [f, fam] of [['Inter_400Regular.ttf', 'Inter4'], ['Inter_600SemiBold.ttf', 'Inter6'], ['Inter_700Bold.ttf', 'Inter7'], ['Inter_800ExtraBold.ttf', 'Inter8']]) GlobalFonts.registerFromPath(F(f), fam);
 const logo = await loadImage(fs.readFileSync(path.join(here, '..', 'public', 'assets', 'img', 'logo-light.png')));
-const render = o => { const c = createCanvas(1080, 1350); drawPost(c, { format: 'post', logo, ...o }); return c.encode('jpeg', 92); };
+const footLogo = await loadImage(fs.readFileSync(path.join(here, '..', 'public', 'assets', 'img', 'ig-logo-round.png')));
+const render = o => { const c = createCanvas(1080, 1350); drawPost(c, { format: 'post', logo, footLogo, ...o }); return c.encode('jpeg', 92); };
 
 const token = DRY_RUN ? '' : await getToken();
 let done = 0;
@@ -88,10 +89,10 @@ for (const a of items) {
     const c = await buildContent(a);
     const base = { category: a.category, breaking: a.is_breaking, photo: pic.photo, photoIsAI: pic.isAI };
     const slides = [
-      await render({ ...base, mode: 'brief', title: c.headline, excerpt: c.brief, slideNote: 'Swipe for full details  →' }),
+      await render({ ...base, mode: 'brief', title: c.headline, excerpt: c.brief, slideNote: 'Swipe for details  →' }),
       await render({ ...base, mode: 'detail', title: c.headline, excerpt: c.summary, points: c.highlights }),
     ];
-    const cap = buildCaption(a, c);
+    const cap = buildCaption(a, { ...c, photoIsAI: pic.isAI });
 
     if (DRY_RUN) {
       slides.forEach((b, i) => fs.writeFileSync(`ig-${a.id}-${i + 1}.jpg`, b));
