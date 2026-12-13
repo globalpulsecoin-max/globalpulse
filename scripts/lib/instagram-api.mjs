@@ -81,3 +81,32 @@ export async function publishImage({ token, imageUrl, caption, maxWaitMs = 30000
   try { permalink = (await igGet(`${id}?fields=permalink`, token)).permalink || ''; } catch {}
   return { id, permalink, username };
 }
+
+// Publish a carousel (2–10 public JPEG URLs, shown in order) with one caption. Returns { id, permalink }.
+export async function publishCarousel({ token, imageUrls, caption, maxWaitMs = 60000 }) {
+  let igId = process.env.IG_USER_ID;
+  if (!igId || isIgToken(token)) {
+    try { const me = await igGet('me?fields=user_id,username', token); igId = igId || me.user_id || me.id; }
+    catch (e) { if (!igId) throw e; }
+  }
+  const waitReady = async container => {
+    for (const t0 = Date.now(); Date.now() - t0 < maxWaitMs;) {
+      const s = await igGet(`${container}?fields=status_code`, token);
+      if (s.status_code === 'FINISHED') return;
+      if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error(`Instagram could not process an image (${s.status_code})`);
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    throw new Error('Instagram took too long to process the images');
+  };
+  const children = [];
+  for (const image_url of imageUrls) {                       // 1) one container per slide
+    const { id } = await igPost(`${igId}/media`, { image_url, is_carousel_item: 'true' }, token);
+    await waitReady(id); children.push(id);
+  }
+  const { id: carousel } = await igPost(`${igId}/media`, { media_type: 'CAROUSEL', children: children.join(','), caption: caption.slice(0, 2200) }, token);
+  await waitReady(carousel);                                  // 2) the carousel itself
+  const { id } = await igPost(`${igId}/media_publish`, { creation_id: carousel }, token);
+  let permalink = '';
+  try { permalink = (await igGet(`${id}?fields=permalink`, token)).permalink || ''; } catch {}
+  return { id, permalink };
+}
