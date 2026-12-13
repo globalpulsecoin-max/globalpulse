@@ -17,7 +17,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,8 +30,12 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # Claude writes the 10–11 line stories + key points
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}         # (alternative, free tier) used only if no Claude key
           MAX_NEW: ${{ vars.MAX_NEW || '12' }}
+          BACKFILL_MAX: ${{ vars.BACKFILL_MAX || '4' }}
+          IG_AI_IMAGES: ${{ vars.IG_AI_IMAGES }}
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}
       - name: Post new stories to Telegram / Facebook
         if: always()
         run: node scripts/social.mjs
