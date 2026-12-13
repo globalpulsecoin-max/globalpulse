@@ -118,6 +118,6 @@ for (const a of items) {
     if (/token|OAuth|permission|session/i.test(e.message)) { console.error('Stopping: check the Instagram token (README → Instagram).'); break; }
   }
 }
-console.log(`Done — posted ${done}. Left today: India ${Math.max(0, indiaLeft - done)}, others ${otherLeft}.`);
+console.log(`Done — posted ${done}.`);
 
 process.exit(0); // close lingering HTTP keep-alive / realtime handles so the Action step ends
