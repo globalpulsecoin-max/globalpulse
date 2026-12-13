@@ -1,0 +1,220 @@
+// Instagram post maker: turns a story into a GlobalPulse-style image (post 4:5, square, or story 9:16)
+// plus a ready caption. Used by the admin panel (and the Claude preview).
+export const FORMATS = { post: [1080, 1350, 'Post 4:5'], square: [1080, 1080, 'Square 1:1'], story: [1080, 1920, 'Story 9:16'] };
+
+const NAVY = '#0b1f3a', BLUE = '#007bff', RED = '#e53935';
+
+function loadImg(src) {
+  return new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('image failed')); i.src = src; });
+}
+
+// Wrap text into lines that fit maxW; shrink the font until it fits maxLines
+function fitText(ctx, text, maxW, maxLines, start, min, font) {
+  for (let size = start; size >= min; size -= 2) {
+    ctx.font = font(size);
+    const words = text.split(/\s+/); const lines = []; let line = '';
+    for (const w of words) {
+      const t = line ? line + ' ' + w : w;
+      if (ctx.measureText(t).width <= maxW) line = t; else { if (line) lines.push(line); line = w; }
+    }
+    if (line) lines.push(line);
+    if (lines.length <= maxLines) return { size, lines };
+  }
+  ctx.font = font(min);
+  const words = text.split(/\s+/); const lines = []; let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width <= maxW) line = t; else { lines.push(line); line = w; } }
+  lines.push(line);
+  const cut = lines.slice(0, maxLines); cut[maxLines - 1] = cut[maxLines - 1].replace(/\s*\S*$/, '') + '…';
+  return { size: min, lines: cut };
+}
+
+// opts: { title, excerpt, category:{name,color}, breaking, showSummary, format, photo (Image|null), logo (Image|null) }
+export function drawPost(canvas, o) {
+  const [W, H] = FORMATS[o.format] || FORMATS.post;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const photoH = Math.round(H * (o.format === 'story' ? 0.52 : o.format === 'square' ? 0.5 : 0.56));
+
+  // background + photo (cover-fit)
+  ctx.fillStyle = NAVY; ctx.fillRect(0, 0, W, H);
+  if (o.photo) {
+    const r = Math.max(W / o.photo.width, photoH / o.photo.height);
+    const w = o.photo.width * r, h = o.photo.height * r;
+    ctx.drawImage(o.photo, (W - w) / 2, (photoH - h) / 2, w, h);
+  } else {
+    const g = ctx.createLinearGradient(0, 0, W, photoH);
+    g.addColorStop(0, o.category?.color || BLUE); g.addColorStop(1, NAVY);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, photoH);
+  }
+  // fade photo into navy
+  const fade = ctx.createLinearGradient(0, photoH * 0.45, 0, photoH + 2);
+  fade.addColorStop(0, 'rgba(11,31,58,0)'); fade.addColorStop(1, NAVY);
+  ctx.fillStyle = fade; ctx.fillRect(0, 0, W, photoH + 2);
+  // top shade for the logo
+  const top = ctx.createLinearGradient(0, 0, 0, 220);
+  top.addColorStop(0, 'rgba(6,14,30,.75)'); top.addColorStop(1, 'rgba(6,14,30,0)');
+  ctx.fillStyle = top; ctx.fillRect(0, 0, W, 220);
+
+  const pad = 72;
+  if (o.logo) { const lh = 64, lw = o.logo.width * lh / o.logo.height; ctx.drawImage(o.logo, pad, 56, lw, lh); }
+  else { ctx.fillStyle = '#fff'; ctx.font = '800 54px Inter, sans-serif'; ctx.textBaseline = 'top'; ctx.fillText('GlobalPulse', pad, 60); }
+
+  // breaking banner
+  if (o.breaking) {
+    ctx.font = '800 34px Inter, sans-serif'; ctx.textBaseline = 'middle';
+    const t = 'BREAKING NEWS', tw = ctx.measureText(t).width + 56;
+    ctx.fillStyle = RED; ctx.fillRect(W - pad - tw, 60, tw, 60);
+    ctx.fillStyle = '#fff'; ctx.fillText(t, W - pad - tw + 28, 91);
+  }
+
+  // text block
+  let y = photoH + (o.format === 'story' ? 10 : 0);
+  if (o.category) {
+    ctx.font = '800 30px Inter, sans-serif'; ctx.textBaseline = 'middle';
+    const label = o.category.name.toUpperCase(), cw = ctx.measureText(label).width + 40;
+    ctx.fillStyle = o.category.color || BLUE; ctx.fillRect(pad, y - 30, cw, 56);
+    ctx.fillStyle = '#fff'; ctx.fillText(label, pad + 20, y - 1);
+    y += 60;
+  }
+  const textW = W - pad * 2;
+  const bottomReserve = 150;
+  const room = H - y - bottomReserve - (o.showSummary && o.excerpt ? 150 : 0);
+  const maxLines = Math.max(2, Math.floor(room / 84));
+  const head = fitText(ctx, o.title || '', textW, Math.min(maxLines, 6), o.format === 'story' ? 92 : 80, 50, s => `700 ${s}px "Playfair Display", Georgia, serif`);
+  ctx.fillStyle = '#fff'; ctx.textBaseline = 'top';
+  ctx.font = `700 ${head.size}px "Playfair Display", Georgia, serif`;
+  const lh = Math.round(head.size * 1.18);
+  head.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * lh));
+  y += head.lines.length * lh + 26;
+
+  if (o.showSummary && o.excerpt) {
+    const sum = fitText(ctx, o.excerpt, textW, 3, 36, 30, s => `400 ${s}px Inter, sans-serif`);
+    ctx.fillStyle = '#c7d3e3'; ctx.font = `400 ${sum.size}px Inter, sans-serif`;
+    sum.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * sum.size * 1.4));
+  }
+
+  // footer bar
+  const fy = H - 110;
+  ctx.fillStyle = BLUE; ctx.fillRect(0, H - 8, W, 8);
+  ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pad, fy); ctx.lineTo(W - pad, fy); ctx.stroke();
+  ctx.textBaseline = 'middle'; ctx.font = '700 32px Inter, sans-serif'; ctx.fillStyle = '#fff';
+  ctx.fillText(o.format === 'story' ? 'Full story: link in bio' : 'Read the full story · link in bio', pad, fy + 50);
+  ctx.font = '600 30px Inter, sans-serif'; ctx.fillStyle = '#4da3ff'; ctx.textAlign = 'right';
+  ctx.fillText('globalpulse.co.in', W - pad, fy + 50); ctx.textAlign = 'left';
+}
+
+export function caption(a) {
+  const cat = a.category?.name || 'News';
+  const tags = ['#GlobalPulse', `#${cat.replace(/\W/g, '')}`, '#IndiaNews', '#News', '#NewsUpdate', '#Trending'];
+  if (/bengaluru|bangalore|karnataka/i.test(a.title + ' ' + (a.excerpt || ''))) tags.push('#Bengaluru', '#Karnataka');
+  if (a.breaking) tags.unshift('#BreakingNews');
+  return `${a.breaking ? '🔴 BREAKING\n' : ''}${a.title}\n\n${(a.excerpt || '').trim()}\n\n🔗 Full story: link in bio · globalpulse.co.in${a.source ? `\nSource: ${a.source}` : ''}\n\n${[...new Set(tags)].join(' ')}`;
+}
+
+// ── admin tab ───────────────────────────────────────────────
+export async function instaView(view, articleId, { sb, toast, esc }) {
+  view.innerHTML = '<p class="muted">Loading…</p>';
+  const { data: list, error } = await sb.from('articles').select('id,title,excerpt,cover_image,is_breaking,source_name,category:categories(name,color)')
+    .eq('status', 'published').order('published_at', { ascending: false }).limit(60);
+  if (error) return toast(error.message, true);
+  let a = list.find(x => x.id === articleId) || list[0];
+  if (articleId && !list.find(x => x.id === articleId)) {
+    const { data } = await sb.from('articles').select('id,title,excerpt,cover_image,is_breaking,source_name,category:categories(name,color)').eq('id', articleId).maybeSingle();
+    if (data) { list.unshift(data); a = data; }
+  }
+  if (!a) { view.innerHTML = '<div class="panel">No published stories yet.</div>'; return; }
+
+  view.innerHTML = `<div class="grid2">
+    <div class="panel" style="display:grid;place-items:center;background:#060a14">
+      <canvas id="igCanvas" style="width:100%;max-width:440px;height:auto;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5)"></canvas>
+    </div>
+    <div>
+      <div class="panel">
+        <h2 style="margin-bottom:6px">Instagram post maker</h2>
+        <label for="igStory" style="margin-top:6px">Story</label>
+        <select id="igStory">${list.map(x => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.title.slice(0, 90))}</option>`).join('')}</select>
+        <label for="igTitle">Headline on the image (edit to shorten)</label>
+        <textarea id="igTitle" style="min-height:70px"></textarea>
+        <label for="igFormat">Size</label>
+        <select id="igFormat">${Object.entries(FORMATS).map(([k, f]) => `<option value="${k}">${f[2]} — ${f[0]}×${f[1]}</option>`).join('')}</select>
+        <label class="chk"><input type="checkbox" id="igSummary"> Show summary on the image</label>
+        <label class="chk"><input type="checkbox" id="igBreaking"> "Breaking news" banner</label>
+        <label for="igPhoto">Different photo (optional)</label>
+        <input type="file" id="igPhoto" accept="image/*">
+        <p class="muted" id="igNote" style="margin-top:8px"></p>
+        <div class="row" style="margin-top:16px"><button class="btn" id="igPost">📤 Post to Instagram</button><button class="btn ghost" id="igDownload">⬇ Download image</button></div>
+        <p class="muted" id="igStatus" style="margin-top:8px"></p>
+      </div>
+      <div class="panel">
+        <label for="igCaption" style="margin-top:0">Caption</label>
+        <textarea id="igCaption" style="min-height:190px"></textarea>
+        <div class="row" style="margin-top:10px"><button class="btn ghost" id="igCopy">Copy caption</button></div>
+      </div>
+    </div></div>`;
+
+  const $ = s => view.querySelector(s);
+  const canvas = $('#igCanvas');
+  let photo = null, logo = null;
+  try { logo = await loadImg('/assets/img/logo-light.png'); } catch {}
+  try { await Promise.all([document.fonts.load('700 80px "Playfair Display"'), document.fonts.load('800 30px Inter'), document.fonts.load('400 30px Inter')]); } catch {}
+
+  async function loadPhoto(url) {
+    photo = null; $('#igNote').textContent = '';
+    if (!url) return;
+    try {
+      if (url.includes('/storage/v1/object/public/')) photo = await loadImg(url);         // your own uploads
+      else {                                                                              // news-site photo → fetched through our server
+        const { data: { session } } = await sb.auth.getSession();
+        const r = await fetch(`/api/img-proxy?url=${encodeURIComponent(url)}`, { headers: { Authorization: `Bearer ${session?.access_token || ''}` } });
+        if (!r.ok) throw new Error(r.status);
+        photo = await loadImg(URL.createObjectURL(await r.blob()));
+      }
+    } catch { $('#igNote').textContent = "Couldn't load this story's photo — upload one, or use the coloured background."; }
+  }
+  const draw = () => drawPost(canvas, {
+    title: $('#igTitle').value.trim(), excerpt: a.excerpt, category: a.category, format: $('#igFormat').value,
+    showSummary: $('#igSummary').checked, breaking: $('#igBreaking').checked, photo, logo,
+  });
+  const fill = async () => {
+    $('#igTitle').value = a.title; $('#igBreaking').checked = !!a.is_breaking;
+    $('#igCaption').value = caption({ title: a.title, excerpt: a.excerpt, category: a.category, breaking: a.is_breaking, source: a.source_name });
+    await loadPhoto(a.cover_image); draw();
+  };
+  $('#igStory').onchange = async () => { a = list.find(x => x.id === +$('#igStory').value); await fill(); };
+  ['#igTitle', '#igFormat', '#igSummary', '#igBreaking'].forEach(s => $(s).addEventListener('input', draw));
+  $('#igBreaking').addEventListener('change', () => { $('#igCaption').value = caption({ title: $('#igTitle').value, excerpt: a.excerpt, category: a.category, breaking: $('#igBreaking').checked, source: a.source_name }); });
+  $('#igPhoto').onchange = async e => { const f = e.target.files[0]; if (!f) return; photo = await loadImg(URL.createObjectURL(f)); $('#igNote').textContent = ''; draw(); };
+  $('#igDownload').onclick = () => canvas.toBlob(b => {
+    if (!b) return toast('Could not create the image — try uploading the photo instead.', true);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(b);
+    link.download = `globalpulse-${$('#igFormat').value}-${a.id}.png`;
+    link.click(); toast('Image downloaded — post it on Instagram');
+  }, 'image/png');
+  $('#igPost').onclick = async () => {
+    if (!confirm('Publish this image and caption to Instagram @globalpulse.in_ now?')) return;
+    const btn = $('#igPost'); btn.disabled = true; $('#igStatus').textContent = 'Uploading image…';
+    try {
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9));
+      if (!blob) throw new Error('Could not create the image — try uploading the photo instead.');
+      const key = `ig/${a.id}-${Date.now()}.jpg`;
+      const up = await sb.storage.from('covers').upload(key, blob, { contentType: 'image/jpeg' });
+      if (up.error) throw up.error;
+      const imageUrl = sb.storage.from('covers').getPublicUrl(key).data.publicUrl;
+      $('#igStatus').textContent = 'Publishing to Instagram…';
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch('/api/instagram-publish', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ image_url: imageUrl, caption: $('#igCaption').value, article_id: a.id }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      $('#igStatus').innerHTML = j.permalink ? `Posted! <a href="${esc(j.permalink)}" target="_blank" style="color:#4da3ff">Open on Instagram</a>` : 'Posted to Instagram!';
+      toast('Posted to Instagram');
+    } catch (e) { $('#igStatus').textContent = 'Not posted: ' + e.message; toast('Instagram post failed', true); }
+    btn.disabled = false;
+  };
+  $('#igCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('#igCaption').value); toast('Caption copied'); }
+    catch { $('#igCaption').select(); toast('Select-all done — press Ctrl+C / long-press to copy'); }
+  };
+  await fill();
+}
