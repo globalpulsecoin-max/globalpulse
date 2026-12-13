@@ -144,7 +144,7 @@ export function buildCaption(a, c) {
     '',
     '💬 What do you think about this update?',
     '',
-    `🔗 Full story: link in bio · globalpulse.co.in${a.source_name ? `\nSource: ${a.source_name}` : ''}`,
+    `🔗 Full story: link in bio · globalpulse.co.in${a.source_name ? `\nSource: ${a.source_name}` : ''}${c.photoIsAI && process.env.IG_AI_NOTE !== '0' ? '\n🖼️ Image: AI illustration' : ''}`,
     '',
     [...new Set(tags)].join(' '),
   ].join('\n').slice(0, 2200);
