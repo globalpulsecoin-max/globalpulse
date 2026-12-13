@@ -122,7 +122,8 @@ export function drawPost(canvas, o) {
     head.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * lh));
     y += head.lines.length * lh + 26;
     if (showSum) {
-      const sum = fitText(ctx, o.excerpt, textW, 3, 36, 30, s => `400 ${s}px Inter4, Inter, sans-serif`);
+      const fitLines = Math.max(1, Math.min(3, Math.floor((H - bottomReserve - 14 - y) / (30 * 1.4))));   // never run into the footer
+      const sum = fitText(ctx, o.excerpt, textW, fitLines, 36, 30, s => `400 ${s}px Inter4, Inter, sans-serif`);
       ctx.fillStyle = '#c7d3e3'; ctx.font = `400 ${sum.size}px Inter4, Inter, sans-serif`;
       sum.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * sum.size * 1.4));
     }
