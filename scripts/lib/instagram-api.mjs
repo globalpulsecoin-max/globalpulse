@@ -110,3 +110,22 @@ export async function publishCarousel({ token, imageUrls, caption, maxWaitMs = 6
   try { permalink = (await igGet(`${id}?fields=permalink`, token)).permalink || ''; } catch {}
   return { id, permalink };
 }
+
+// ── Step-by-step carousel publishing (for the website admin: each call stays well under Netlify's time limit)
+export async function igAccountId(token) {
+  let igId = process.env.IG_USER_ID;
+  if (!igId || isIgToken(token)) {
+    try { const me = await igGet('me?fields=user_id,username', token); igId = igId || me.user_id || me.id; }
+    catch (e) { if (!igId) throw e; }
+  }
+  return igId;
+}
+export const igCreateItem = async (token, igId, image_url) => (await igPost(`${igId}/media`, { image_url, is_carousel_item: 'true' }, token)).id;
+export const igStatus = async (token, id) => (await igGet(`${id}?fields=status_code`, token)).status_code;
+export const igCreateCarousel = async (token, igId, children, caption) => (await igPost(`${igId}/media`, { media_type: 'CAROUSEL', children: children.join(','), caption: caption.slice(0, 2200) }, token)).id;
+export async function igPublish(token, igId, creation_id) {
+  const { id } = await igPost(`${igId}/media_publish`, { creation_id }, token);
+  let permalink = '';
+  try { permalink = (await igGet(`${id}?fields=permalink`, token)).permalink || ''; } catch {}
+  return { id, permalink };
+}
