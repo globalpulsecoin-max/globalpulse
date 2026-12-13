@@ -35,7 +35,7 @@ export function drawPost(canvas, o) {
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   const detail = o.mode === 'detail';
-  const photoH = Math.round(H * (detail ? 0.27 : o.mode === 'brief' ? 0.5 : o.format === 'story' ? 0.52 : o.format === 'square' ? 0.5 : 0.56));
+  const photoH = Math.round(H * (detail ? 0.36 : o.mode === 'brief' ? 0.56 : o.format === 'story' ? 0.52 : o.format === 'square' ? 0.5 : 0.56));
 
   // background + photo (cover-fit)
   ctx.fillStyle = NAVY; ctx.fillRect(0, 0, W, H);
@@ -51,13 +51,13 @@ export function drawPost(canvas, o) {
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, photoH);
   }
   // fade photo into navy
-  const fade = ctx.createLinearGradient(0, photoH * 0.45, 0, photoH + 2);
+  const fade = ctx.createLinearGradient(0, photoH * 0.8, 0, photoH + 2);
   fade.addColorStop(0, 'rgba(11,31,58,0)'); fade.addColorStop(1, NAVY);
   ctx.fillStyle = fade; ctx.fillRect(0, 0, W, photoH + 2);
   // top shade for the logo
-  const top = ctx.createLinearGradient(0, 0, 0, 220);
-  top.addColorStop(0, 'rgba(6,14,30,.75)'); top.addColorStop(1, 'rgba(6,14,30,0)');
-  ctx.fillStyle = top; ctx.fillRect(0, 0, W, 220);
+  const top = ctx.createLinearGradient(0, 0, 0, 160);
+  top.addColorStop(0, 'rgba(6,14,30,.5)'); top.addColorStop(1, 'rgba(6,14,30,0)');
+  ctx.fillStyle = top; ctx.fillRect(0, 0, W, 160);
 
   const pad = 72;
   if (o.logo) { const lh = 64, lw = o.logo.width * lh / o.logo.height; ctx.drawImage(o.logo, pad, 56, lw, lh); }
@@ -71,12 +71,6 @@ export function drawPost(canvas, o) {
     ctx.fillStyle = banner[1]; ctx.fillRect(W - pad - tw, 60, tw, 60);
     ctx.fillStyle = '#fff'; ctx.fillText(t, W - pad - tw + 28, 91);
   }
-  if (o.photoIsAI) {                                   // honest label on AI-made photos
-    ctx.font = '600 22px Inter6, Inter, sans-serif'; const t = 'AI-generated image', tw = ctx.measureText(t).width + 24;
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(W - pad - tw, photoH - 150, tw, 36);
-    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(t, W - pad - tw + 12, photoH - 131);
-  }
-
   // text block
   let y = photoH + (o.format === 'story' ? 10 : 0);
   if (o.category) {
@@ -87,11 +81,11 @@ export function drawPost(canvas, o) {
     y += 60;
   }
   const textW = W - pad * 2;
-  const bottomReserve = 150;
+  const bottomReserve = 156;
 
   if (detail) {
     // headline (smaller), summary, key points
-    const head = fitText(ctx, o.title || '', textW, 3, 62, 44, s => `700 ${s}px "Playfair Display", Georgia, serif`);
+    const head = fitText(ctx, o.title || '', textW, 3, 54, 40, s => `700 ${s}px "Playfair Display", Georgia, serif`);
     ctx.fillStyle = '#fff'; ctx.textBaseline = 'top'; ctx.font = `700 ${head.size}px "Playfair Display", Georgia, serif`;
     const lh = Math.round(head.size * 1.18);
     head.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * lh));
@@ -108,7 +102,7 @@ export function drawPost(canvas, o) {
     if (points.length) {
       ctx.fillStyle = '#4da3ff'; ctx.font = '800 28px Inter8, Inter, sans-serif'; ctx.textBaseline = 'top';
       ctx.fillText('KEY POINTS', pad, y); y += 50;
-      const step = Math.min(80, (H - bottomReserve - y) / points.length);
+      const step = Math.min(96, (H - bottomReserve - y) / points.length);
       points.forEach((p, i) => {
         const py = y + i * step;
         ctx.fillStyle = BLUE; ctx.beginPath(); ctx.arc(pad + 10, py + 18, 9, 0, Math.PI * 2); ctx.fill();
@@ -134,15 +128,24 @@ export function drawPost(canvas, o) {
     }
   }
 
-  // footer bar
-  const fy = H - 110;
+  // footer bar: round profile logo + handle + website (left), slide note (right)
+  const fy = H - 116, cy = fy + 58;
   ctx.fillStyle = BLUE; ctx.fillRect(0, H - 8, W, 8);
   ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pad, fy); ctx.lineTo(W - pad, fy); ctx.stroke();
-  ctx.textBaseline = 'middle'; ctx.font = '700 32px Inter7, Inter, sans-serif'; ctx.fillStyle = '#fff';
-  const note = o.slideNote || (o.format === 'story' ? 'Full story: link in bio' : 'Read the full story · link in bio');
-  ctx.fillText(note, pad, fy + 50);
-  ctx.font = '600 30px Inter6, Inter, sans-serif'; ctx.fillStyle = '#4da3ff'; ctx.textAlign = 'right';
-  ctx.fillText('globalpulse.co.in', W - pad, fy + 50); ctx.textAlign = 'left';
+  let tx = pad;
+  if (o.footLogo) {
+    const r = 36;
+    ctx.save(); ctx.beginPath(); ctx.arc(pad + r, cy, r, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(o.footLogo, pad, cy - r, r * 2, r * 2); ctx.restore();
+    ctx.strokeStyle = 'rgba(77,163,255,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(pad + r, cy, r + 1, 0, Math.PI * 2); ctx.stroke();
+    tx = pad + r * 2 + 18;
+  }
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.font = '700 30px Inter7, Inter, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('@globalpulse.in_', tx, cy - 16);
+  ctx.font = '600 24px Inter6, Inter, sans-serif'; ctx.fillStyle = '#4da3ff'; ctx.fillText('globalpulse.co.in', tx, cy + 18);
+  const note = o.slideNote || (o.format === 'story' ? 'Full story: link in bio' : 'Full story · link in bio');
+  ctx.font = '700 28px Inter7, Inter, sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'right';
+  ctx.fillText(note, W - pad, cy); ctx.textAlign = 'left';
 }
 
 export function caption(a) {
@@ -197,7 +200,9 @@ export async function instaView(view, articleId, { sb, toast, esc }) {
   const $ = s => view.querySelector(s);
   const canvas = $('#igCanvas');
   let photo = null, logo = null;
+  let footLogo = null;
   try { logo = await loadImg('/assets/img/logo-light.png'); } catch {}
+  try { footLogo = await loadImg('/assets/img/ig-logo-round.png'); } catch {}
   try { await Promise.all([document.fonts.load('700 80px "Playfair Display"'), document.fonts.load('800 30px Inter'), document.fonts.load('400 30px Inter')]); } catch {}
 
   async function loadPhoto(url) {
@@ -215,7 +220,7 @@ export async function instaView(view, articleId, { sb, toast, esc }) {
   }
   const draw = () => drawPost(canvas, {
     title: $('#igTitle').value.trim(), excerpt: a.excerpt, category: a.category, format: $('#igFormat').value,
-    showSummary: $('#igSummary').checked, breaking: $('#igBreaking').checked, photo, logo,
+    showSummary: $('#igSummary').checked, breaking: $('#igBreaking').checked, photo, logo, footLogo,
   });
   const fill = async () => {
     $('#igTitle').value = a.title; $('#igBreaking').checked = !!a.is_breaking;
