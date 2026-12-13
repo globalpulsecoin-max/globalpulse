@@ -3,7 +3,12 @@ name: Auto-publish news
 on:
   schedule:
     - cron: '17 * * * *'     # every hour at :17 (UTC). Change to '*/30 * * * *' for every 30 min.
-  workflow_dispatch: {}      # "Run workflow" button + the admin panel's "Run now"
+  workflow_dispatch:          # "Run workflow" button + the admin panel's "Run now"
+    inputs:
+      instagram_now:
+        description: 'Post to Instagram now (ignore posting hours and the 3-hour gap)'
+        type: boolean
+        default: false
 
 concurrency:
   group: autopublish
@@ -39,7 +44,7 @@ jobs:
           FB_PAGE_ID: ${{ vars.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           SOCIAL_ONLY_FEATURED: ${{ vars.SOCIAL_ONLY_FEATURED }}
-      - name: Post Featured / Breaking stories to Instagram
+      - name: Post to Instagram (Indian news 5/day, other important news 2/day)
         if: always()
         run: node scripts/instagram.mjs
         env:
@@ -47,5 +52,9 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ vars.IG_USER_ID }}
-          IG_DAILY_MAX: ${{ vars.IG_DAILY_MAX || '6' }}
-          IG_ALL_STORIES: ${{ vars.IG_ALL_STORIES }}
+          IG_INDIA_DAILY: ${{ vars.IG_INDIA_DAILY || '5' }}
+          IG_OTHER_DAILY: ${{ vars.IG_OTHER_DAILY || '2' }}
+          IG_FORCE: ${{ inputs.instagram_now && '1' || '' }}
+          IG_AI_IMAGES: ${{ vars.IG_AI_IMAGES }}                 # set to 0 to never use AI photos
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}      # optional: free key from enter.pollinations.ai (no watermark, faster)
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}    # optional: Claude writes the highlights
