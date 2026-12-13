@@ -2,6 +2,9 @@
   publish = "public"
   functions = "netlify/functions"
   command = "echo 'static site — no build step'"
+  # Only redeploy when website files change (saves Netlify credits): changes to scripts/ or
+  # .github/ (auto-publish, Instagram) don't need a new deploy.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public netlify netlify.toml package.json"
 
 [functions]
   node_bundler = "esbuild"
