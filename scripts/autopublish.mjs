@@ -120,7 +120,7 @@ for (const { f, item } of candidates) {
     let excerpt = raw.slice(0, 400) || title, content = raw ? paragraphs(raw) : '';
     if (writer && !writerOff) {
       try { const w = await writeStory({ title, raw, url: link, source: f.source, category: f.category }); if (w) ({ excerpt, content } = w); }
-      catch (e) { console.warn(`  (AI write skipped: ${String(e.message).slice(0, 120)})`); if (/quota|exhausted|429|API key|credit/i.test(e.message)) writerOff = true; }
+      catch (e) { console.warn(`  (AI write skipped: ${String(e.message).slice(0, 120)})`); if (/quota|exhausted|429|401|403|api.?key|authentication|credit|permission/i.test(e.message)) { writerOff = true; console.warn('  AI writer turned off for this run — check the API key / credit.'); } }
     }
     const row = {
       title, slug, excerpt, content,
@@ -148,7 +148,8 @@ if (!DRY_RUN) {
   const { data: recent } = await db.from('articles')
     .select('id,title,slug,excerpt,content,cover_image,source_url,source_name,category:categories(name)')
     .eq('status', 'published').gte('published_at', since).order('published_at', { ascending: false }).limit(150);
-  const needs = (recent || []).filter(a => !a.cover_image || (writer && !writerOff && a.source_url && !/Key points<\/h3>/i.test(a.content || '')));
+  const needs = (recent || []).filter(a => !a.cover_image || (writer && !writerOff && a.source_url && !/Key points<\/h3>/i.test(a.content || '')))
+    .sort((x, y) => (x.cover_image ? 1 : 0) - (y.cover_image ? 1 : 0));   // missing photos first
   for (const a of needs.slice(0, parseInt(BACKFILL_MAX))) {
     const patch = {};
     try {
@@ -158,7 +159,7 @@ if (!DRY_RUN) {
         if (w) { patch.excerpt = w.excerpt; patch.content = w.content; }
       }
       if (Object.keys(patch).length) { await db.from('articles').update(patch).eq('id', a.id); fixed++; console.log(`↻ fixed ${Object.keys(patch).join('+')}: ${a.title.slice(0, 70)}`); }
-    } catch (e) { console.warn(`↻ ✗ ${a.title.slice(0, 50)} — ${String(e.message).slice(0, 120)}`); if (/quota|exhausted|429/i.test(e.message)) writerOff = true; }
+    } catch (e) { console.warn(`↻ ✗ ${a.title.slice(0, 50)} — ${String(e.message).slice(0, 120)}`); if (/quota|exhausted|429|401|403|api.?key|authentication|credit/i.test(e.message)) writerOff = true; }
   }
 }
 
