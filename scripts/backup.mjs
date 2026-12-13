@@ -27,3 +27,5 @@ fs.mkdirSync('backups', { recursive: true });
 const file = `backups/globalpulse-${out.exported_at.slice(0, 10)}.json`;
 fs.writeFileSync(file, JSON.stringify(out));
 console.log(`Saved ${file}: ${out.articles.length} articles, ${out.categories.length} categories, ${(fs.statSync(file).size / 1048576).toFixed(1)} MB`);
+
+process.exit(0); // close lingering HTTP keep-alive / realtime handles so the Action step ends

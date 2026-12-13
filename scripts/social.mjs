@@ -72,3 +72,5 @@ for (const a of items) {
   await sleep(3500); // stay well under Telegram/Facebook rate limits
 }
 console.log(`Done — posted ${posted} of ${items.length}.`);
+
+process.exit(0); // close lingering HTTP keep-alive / realtime handles so the Action step ends

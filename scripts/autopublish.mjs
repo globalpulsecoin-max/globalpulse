@@ -156,3 +156,5 @@ for (const { f, item } of candidates) {
 }
 
 console.log(`\nDone in ${((Date.now() - started) / 1000).toFixed(1)}s — published ${published}, skipped ${skipped}, failed ${failed}, AI rewrite: ${anthropic ? 'on' : 'off'}`);
+
+process.exit(0); // close lingering HTTP keep-alive / realtime handles so the Action step ends

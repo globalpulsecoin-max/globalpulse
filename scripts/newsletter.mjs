@@ -62,3 +62,5 @@ for (const s of subs) {
   }
 }
 console.log(`Done — sent ${sent}, failed ${failed}.`);
+
+process.exit(0); // close lingering HTTP keep-alive / realtime handles so the Action step ends

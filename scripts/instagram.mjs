@@ -85,3 +85,5 @@ for (const a of items) {
   }
 }
 console.log(`Done — posted ${done} to Instagram (${(postedToday || 0) + done}/${IG_DAILY_MAX} in the last 24h).`);
+
+process.exit(0); // close lingering HTTP keep-alive / realtime handles so the Action step ends
