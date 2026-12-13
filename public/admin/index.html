@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Admin — GlobalPulse</title>
+  <link rel="icon" href="/assets/img/favicon.png" type="image/png">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <style>
+    body{background:#070b15}
+    .abar{background:linear-gradient(90deg,#0b1f3a,#0b1f3a 60%,#007bff);border-bottom:2px solid var(--brand)}
+    .abar .wrap{display:flex;align-items:center;gap:18px;height:64px}
+    .abar img{height:34px}
+    .tabs{display:flex;gap:4px;flex:1;overflow-x:auto;scrollbar-width:none}
+    .tabs button{white-space:nowrap;flex:none}
+    .tabs button{background:none;border:0;color:#cfe0f7;font:500 15px var(--sans);padding:8px 12px;border-radius:6px;cursor:pointer}
+    .tabs button.on,.tabs button:hover{background:rgba(255,255,255,.12);color:#fff}
+    .who{color:#cfe0f7;font-size:13px;display:flex;gap:10px;align-items:center}
+    .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px;margin-bottom:22px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:22px}
+    .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+    .stat b{display:block;font-size:28px;font-family:var(--serif)}
+    .stat span{color:var(--muted);font-size:13px}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+    th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+    td .t{font-weight:600;max-width:460px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;text-transform:uppercase}
+    .p-published{background:#14532d;color:#86efac}.p-draft{background:#334155;color:#cbd5e1}.p-scheduled{background:#713f12;color:#fde68a}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;font-weight:600}
+    input[type=text],input[type=email],input[type=password],input[type=url],input[type=datetime-local],select,textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0a1222;color:var(--text);font:15px var(--sans)}
+    textarea{min-height:90px;resize:vertical}
+    .grid2{display:grid;grid-template-columns:2fr 1fr;gap:22px}
+    .tb{display:flex;gap:4px;flex-wrap:wrap;padding:6px;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;background:#0a1222}
+    .tb button{background:#16213a;border:0;color:var(--text);padding:6px 10px;border-radius:5px;cursor:pointer;font-weight:600;font-size:13px}
+    .editor{min-height:380px;padding:14px 16px;border:1px solid var(--line);border-radius:0 0 8px 8px;background:#0a1222;outline:none;font-size:16px;line-height:1.7}
+    .editor p{margin:0 0 1em}
+    .editor img{max-width:100%;border-radius:8px}
+    .editor:empty::before{content:"Write the article here…";color:var(--dim)}
+    .cover-prev{margin-top:10px;border-radius:8px;overflow:hidden;background:#0a1222;aspect-ratio:16/9;display:grid;place-items:center;color:var(--dim);font-size:13px}
+    .cover-prev img{width:100%;height:100%;object-fit:cover}
+    .chk{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--text);font-weight:500}
+    .toast{position:fixed;bottom:22px;right:22px;background:#0f5132;color:#d1fae5;padding:12px 18px;border-radius:8px;font-size:14px;z-index:99;display:none;max-width:420px}
+    .toast.err{background:#7f1d1d;color:#fee2e2}
+    .login{max-width:400px;margin:80px auto}
+    .muted{color:var(--muted);font-size:13px}
+    code{background:#0a1222;padding:2px 6px;border-radius:4px;font-size:12.5px}
+    @media(max-width:900px){.grid2{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.tabs button{padding:8px 6px;font-size:13px}}
+  </style>
+</head>
+<body>
+  <div id="app"><p class="empty">Loading…</p></div>
+  <div class="toast" id="toast"></div>
+  <script type="module" src="/assets/js/admin.js"></script>
+</body>
+</html>
