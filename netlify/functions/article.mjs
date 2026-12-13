@@ -60,7 +60,6 @@ export default async (req, context) => {
       ${a.cover_image ? `<figure class="cover"><img src="${esc(a.cover_image)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></figure>` : ''}
       <div class="ad-slot"><!-- AdSense in-article ad --></div>
       <div class="content">${a.content || ''}</div>
-      ${a.source_url ? `<div class="source-box">This story is based on reporting by <strong>${esc(a.source_name || 'the original publisher')}</strong>. <a href="${esc(a.source_url)}" target="_blank" rel="noopener nofollow">Read the original report →</a></div>` : ''}
       <div class="share">
         <span>Share:</span>
         <a style="background:#25d366" target="_blank" rel="noopener" href="https://wa.me/?text=${enc(a.title + ' ' + pageUrl)}">WhatsApp</a>
