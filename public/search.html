@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Search — GlobalPulse</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/assets/img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+  <main class="wrap">
+    <div class="page-head">
+      <h1>Search</h1>
+      <form action="/search" method="get" style="display:flex;gap:8px;margin-top:14px;max-width:620px">
+        <input id="q" name="q" type="search" placeholder="Search news…" style="flex:1;padding:11px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px">
+        <button class="btn">Search</button>
+      </form>
+      <p id="count"></p>
+    </div>
+    <section class="grid" id="list"></section>
+  </main>
+  <script type="module">
+    import { searchArticles } from '/assets/js/api.js';
+    import { mountChrome, $, esc, cardHTML, skeleton } from '/assets/js/ui.js';
+    const q = new URLSearchParams(location.search).get('q') || '';
+    $('#q').value = q;
+    await mountChrome();
+    if (q.trim()) {
+      $('#list').innerHTML = skeleton(3);
+      const { items, total } = await searchArticles(q, { limit: 30 });
+      $('#count').textContent = `${total} result${total === 1 ? '' : 's'} for “${q}”`;
+      $('#list').innerHTML = items.map(cardHTML).join('') || '<p class="empty">No stories matched your search.</p>';
+    }
+  </script>
+</body>
+</html>

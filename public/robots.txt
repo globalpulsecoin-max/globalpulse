@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /search
+
+Sitemap: https://globalpulse.co.in/sitemap.xml
+Sitemap: https://globalpulse.co.in/news-sitemap.xml

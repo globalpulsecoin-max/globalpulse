@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>My account — GlobalPulse</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/assets/img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+  <main class="wrap">
+    <div class="page-head"><h1 id="hi">My account</h1><p id="sub"></p></div>
+    <div id="pwBox"></div>
+    <section class="grid" id="list"></section>
+  </main>
+  <script type="module">
+    import { sb } from '/assets/js/api.js';
+    import { mountChrome, $, esc, cardHTML, skeleton } from '/assets/js/ui.js';
+    import { currentUser, openAuth } from '/assets/js/auth.js';
+    await mountChrome();
+
+    // Arrived from a "reset password" email → let them choose a new one
+    sb.auth.onAuthStateChange(event => {
+      if (event !== 'PASSWORD_RECOVERY') return;
+      $('#pwBox').innerHTML = `<form id="pwf" class="source-box" style="max-width:420px">
+        <label for="np" style="display:block;margin-bottom:6px;color:var(--text);font-weight:600">Choose a new password</label>
+        <input id="np" type="password" minlength="8" required autocomplete="new-password" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px">
+        <button class="btn" style="margin-top:10px">Save password</button> <span id="pwm"></span></form>`;
+      $('#pwf').onsubmit = async e => {
+        e.preventDefault();
+        const { error } = await sb.auth.updateUser({ password: $('#np').value });
+        $('#pwm').textContent = error ? error.message : 'Password updated.';
+      };
+    });
+
+    async function load() {
+      const u = await currentUser();
+      if (!u) {
+        $('#sub').textContent = 'Sign in to see the stories you saved.';
+        $('#list').innerHTML = '<p class="empty"><button class="btn" id="si">Sign In or Join Free</button></p>';
+        $('#si').onclick = () => openAuth('signin');
+        return;
+      }
+      const name = u.user_metadata?.full_name || u.email.split('@')[0];
+      $('#hi').textContent = `Hi, ${name}`;
+      $('#sub').textContent = 'Your saved stories';
+      $('#list').innerHTML = skeleton(3);
+      const { data, error } = await sb.from('bookmarks')
+        .select('created_at, article:articles(id,title,slug,excerpt,cover_image,published_at,view_count,category:categories(id,name,slug,color))')
+        .order('created_at', { ascending: false });
+      if (error) { $('#list').innerHTML = `<p class="empty">Could not load your saved stories. Please refresh.</p>`; return; }
+      const items = (data || []).map(b => b.article).filter(Boolean);
+      $('#list').innerHTML = items.map(cardHTML).join('') ||
+        '<p class="empty">No saved stories yet. Tap <b>☆ Save story</b> on any article to keep it here.</p>';
+    }
+    document.addEventListener('gp-auth', load);
+    load();
+  </script>
+</body>
+</html>

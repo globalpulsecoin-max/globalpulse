@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>News Archive — GlobalPulse</title>
+  <meta name="description" content="Browse every GlobalPulse story by month and day — India, world, business, technology, science, sports, entertainment and health.">
+  <link rel="canonical" href="https://globalpulse.co.in/archive">
+  <link rel="icon" href="/assets/img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+  <main class="wrap">
+    <div class="page-head">
+      <h1>News Archive</h1>
+      <p>Every GlobalPulse story, by month and day.</p>
+      <div class="arch-tools">
+        <label>Section <select id="fCat"><option value="">All sections</option></select></label>
+        <label>Jump to a day <input type="date" id="fDay"></label>
+      </div>
+    </div>
+    <div class="arch">
+      <aside class="arch-months" id="months" aria-label="Months"></aside>
+      <section id="days"><div class="skel" style="height:300px"></div></section>
+    </div>
+  </main>
+  <script type="module" src="/assets/js/archive.js"></script>
+</body>
+</html>
