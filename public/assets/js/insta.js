@@ -1,3 +1,4 @@
+import { ruleContent, buildCaption } from './ig-text.js';
 // Instagram post maker: turns a story into a GlobalPulse-style image (post 4:5, square, or story 9:16)
 // plus a ready caption. Used by the admin panel (and the Claude preview).
 export const FORMATS = { post: [1080, 1350, 'Post 4:5'], square: [1080, 1080, 'Square 1:1'], story: [1080, 1920, 'Story 9:16'] };
@@ -157,38 +158,44 @@ export function caption(a) {
   return `${a.breaking ? '🔴 BREAKING\n' : ''}${a.title}\n\n${(a.excerpt || '').trim()}\n\n🔗 Full story: link in bio · globalpulse.co.in${a.source ? `\nSource: ${a.source}` : ''}\n\n${[...new Set(tags)].join(' ')}`;
 }
 
-// ── admin tab ───────────────────────────────────────────────
+// ── admin tab: Instagram post maker (Brief + In detail carousel, same as the automatic posts) ──
 export async function instaView(view, articleId, { sb, toast, esc }) {
   view.innerHTML = '<p class="muted">Loading…</p>';
-  const { data: list, error } = await sb.from('articles').select('id,title,excerpt,cover_image,is_breaking,source_name,category:categories(name,color)')
-    .eq('status', 'published').order('published_at', { ascending: false }).limit(60);
+  const SEL = 'id,title,excerpt,content,cover_image,is_breaking,source_name,source_url,category:categories(name,slug,color)';
+  const { data: list, error } = await sb.from('articles').select(SEL).eq('status', 'published').order('published_at', { ascending: false }).limit(60);
   if (error) return toast(error.message, true);
   let a = list.find(x => x.id === articleId) || list[0];
   if (articleId && !list.find(x => x.id === articleId)) {
-    const { data } = await sb.from('articles').select('id,title,excerpt,cover_image,is_breaking,source_name,category:categories(name,color)').eq('id', articleId).maybeSingle();
+    const { data } = await sb.from('articles').select(SEL).eq('id', articleId).maybeSingle();
     if (data) { list.unshift(data); a = data; }
   }
   if (!a) { view.innerHTML = '<div class="panel">No published stories yet.</div>'; return; }
 
   view.innerHTML = `<div class="grid2">
-    <div class="panel" style="display:grid;place-items:center;background:#060a14">
-      <canvas id="igCanvas" style="width:100%;max-width:440px;height:auto;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5)"></canvas>
+    <div class="panel" style="background:#060a14">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div><p class="muted" style="margin:0 0 6px">1 · Brief</p><canvas id="igBrief" style="width:100%;height:auto;border-radius:6px"></canvas></div>
+        <div><p class="muted" style="margin:0 0 6px">2 · In detail</p><canvas id="igDetail" style="width:100%;height:auto;border-radius:6px"></canvas></div>
+      </div>
     </div>
     <div>
       <div class="panel">
-        <h2 style="margin-bottom:6px">Instagram post maker</h2>
+        <h2 style="margin-bottom:6px">Instagram post (Brief + In detail)</h2>
         <label for="igStory" style="margin-top:6px">Story</label>
         <select id="igStory">${list.map(x => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.title.slice(0, 90))}</option>`).join('')}</select>
-        <label for="igTitle">Headline on the image (edit to shorten)</label>
-        <textarea id="igTitle" style="min-height:70px"></textarea>
-        <label for="igFormat">Size</label>
-        <select id="igFormat">${Object.entries(FORMATS).map(([k, f]) => `<option value="${k}">${f[2]} — ${f[0]}×${f[1]}</option>`).join('')}</select>
-        <label class="chk"><input type="checkbox" id="igSummary"> Show summary on the image</label>
+        <label for="igTitle">Headline on the images (edit to shorten)</label>
+        <textarea id="igTitle" style="min-height:60px"></textarea>
+        <label for="igBriefText">Brief line (image 1)</label>
+        <textarea id="igBriefText" style="min-height:60px"></textarea>
+        <label for="igSummaryText">Summary (image 2)</label>
+        <textarea id="igSummaryText" style="min-height:80px"></textarea>
+        <label for="igPoints">Key points (image 2) — one per line, up to 4</label>
+        <textarea id="igPoints" style="min-height:90px"></textarea>
         <label class="chk"><input type="checkbox" id="igBreaking"> "Breaking news" banner</label>
         <label for="igPhoto">Different photo (optional)</label>
         <input type="file" id="igPhoto" accept="image/*">
         <p class="muted" id="igNote" style="margin-top:8px"></p>
-        <div class="row" style="margin-top:16px"><button class="btn" id="igPost">📤 Post to Instagram</button><button class="btn ghost" id="igDownload">⬇ Download image</button></div>
+        <div class="row" style="margin-top:16px"><button class="btn" id="igPost">📤 Post to Instagram</button><button class="btn ghost" id="igDownload">⬇ Download images</button></div>
         <p class="muted" id="igStatus" style="margin-top:8px"></p>
       </div>
       <div class="panel">
@@ -199,65 +206,85 @@ export async function instaView(view, articleId, { sb, toast, esc }) {
     </div></div>`;
 
   const $ = s => view.querySelector(s);
-  const canvas = $('#igCanvas');
-  let photo = null, logo = null;
-  let footLogo = null;
+  const cBrief = $('#igBrief'), cDetail = $('#igDetail');
+  let photo = null, logo = null, footLogo = null;
   try { logo = await loadImg('/assets/img/logo-light.png'); } catch {}
   try { footLogo = await loadImg('/assets/img/ig-logo-round.png'); } catch {}
   try { await Promise.all([document.fonts.load('700 80px "Playfair Display"'), document.fonts.load('800 30px Inter'), document.fonts.load('400 30px Inter')]); } catch {}
 
   async function loadPhoto(url) {
     photo = null; $('#igNote').textContent = '';
-    if (!url) return;
-    try {
-      if (url.includes('/storage/v1/object/public/')) photo = await loadImg(url);         // your own uploads
-      else {                                                                              // news-site photo → fetched through our server
-        const { data: { session } } = await sb.auth.getSession();
-        const r = await fetch(`/api/img-proxy?url=${encodeURIComponent(url)}`, { headers: { Authorization: `Bearer ${session?.access_token || ''}` } });
-        if (!r.ok) throw new Error(r.status);
-        photo = await loadImg(URL.createObjectURL(await r.blob()));
-      }
-    } catch { $('#igNote').textContent = "Couldn't load this story's photo — upload one, or use the coloured background."; }
+    if (url) {
+      try {
+        if (url.includes('/storage/v1/object/public/')) photo = await loadImg(url);         // your own uploads / saved AI photos
+        else {                                                                              // news-site photo → fetched through our server
+          const { data: { session } } = await sb.auth.getSession();
+          const r = await fetch(`/api/img-proxy?url=${encodeURIComponent(url)}`, { headers: { Authorization: `Bearer ${session?.access_token || ''}` } });
+          if (!r.ok) throw new Error(r.status);
+          photo = await loadImg(URL.createObjectURL(await r.blob()));
+        }
+      } catch {}
+    }
+    if (!photo) $('#igNote').textContent = "⚠ This story's photo couldn't be loaded — upload a photo above before posting (posts never go out without one).";
   }
-  const draw = () => drawPost(canvas, {
-    title: $('#igTitle').value.trim(), excerpt: a.excerpt, category: a.category, format: $('#igFormat').value,
-    showSummary: $('#igSummary').checked, breaking: $('#igBreaking').checked, photo, logo, footLogo,
-  });
+  const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 4);
+  const draw = () => {
+    const base = { category: a.category, breaking: $('#igBreaking').checked, photo, logo, footLogo, format: 'post', title: $('#igTitle').value.trim() };
+    drawPost(cBrief, { ...base, mode: 'brief', excerpt: $('#igBriefText').value.trim(), slideNote: 'Swipe for details  →' });
+    drawPost(cDetail, { ...base, mode: 'detail', excerpt: $('#igSummaryText').value.trim(), points: lines($('#igPoints').value) });
+  };
   const fill = async () => {
-    $('#igTitle').value = a.title; $('#igBreaking').checked = !!a.is_breaking;
-    $('#igCaption').value = caption({ title: a.title, excerpt: a.excerpt, category: a.category, breaking: a.is_breaking, source: a.source_name });
+    const c = ruleContent(a);
+    $('#igTitle').value = c.headline; $('#igBriefText').value = c.brief; $('#igSummaryText').value = c.summary;
+    $('#igPoints').value = c.highlights.join('\n'); $('#igBreaking').checked = !!a.is_breaking;
+    $('#igCaption').value = buildCaption(a, c);
     await loadPhoto(a.cover_image); draw();
   };
   $('#igStory').onchange = async () => { a = list.find(x => x.id === +$('#igStory').value); await fill(); };
-  ['#igTitle', '#igFormat', '#igSummary', '#igBreaking'].forEach(s => $(s).addEventListener('input', draw));
-  $('#igBreaking').addEventListener('change', () => { $('#igCaption').value = caption({ title: $('#igTitle').value, excerpt: a.excerpt, category: a.category, breaking: $('#igBreaking').checked, source: a.source_name }); });
+  ['#igTitle', '#igBriefText', '#igSummaryText', '#igPoints', '#igBreaking'].forEach(s => $(s).addEventListener('input', draw));
   $('#igPhoto').onchange = async e => { const f = e.target.files[0]; if (!f) return; photo = await loadImg(URL.createObjectURL(f)); $('#igNote').textContent = ''; draw(); };
-  $('#igDownload').onclick = () => canvas.toBlob(b => {
-    if (!b) return toast('Could not create the image — try uploading the photo instead.', true);
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(b);
-    link.download = `globalpulse-${$('#igFormat').value}-${a.id}.png`;
-    link.click(); toast('Image downloaded — post it on Instagram');
-  }, 'image/png');
+  const blobOf = (cv, type = 'image/jpeg') => new Promise(r => cv.toBlob(r, type, 0.92));
+  $('#igDownload').onclick = async () => {
+    for (const [cv, n] of [[cBrief, 1], [cDetail, 2]]) {
+      const b = await blobOf(cv, 'image/png');
+      if (!b) return toast('Could not create the images — try uploading the photo instead.', true);
+      const link = document.createElement('a'); link.href = URL.createObjectURL(b); link.download = `globalpulse-${a.id}-${n}.png`; link.click();
+    }
+    toast('2 images downloaded');
+  };
   $('#igPost').onclick = async () => {
-    if (!confirm('Publish this image and caption to Instagram @globalpulse.in_ now?')) return;
-    const btn = $('#igPost'); btn.disabled = true; $('#igStatus').textContent = 'Uploading image…';
+    if (!photo) return toast('Add a photo first — posts never go out without one.', true);
+    if (!confirm('Publish these 2 images (Brief + In detail) and the caption to Instagram @globalpulse.in_ now?')) return;
+    const btn = $('#igPost'); btn.disabled = true; const status = t => { $('#igStatus').textContent = t; };
     try {
-      const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9));
-      if (!blob) throw new Error('Could not create the image — try uploading the photo instead.');
-      const key = `ig/${a.id}-${Date.now()}.jpg`;
-      const up = await sb.storage.from('covers').upload(key, blob, { contentType: 'image/jpeg' });
-      if (up.error) throw up.error;
-      const imageUrl = sb.storage.from('covers').getPublicUrl(key).data.publicUrl;
-      $('#igStatus').textContent = 'Publishing to Instagram…';
+      status('Uploading images…');
+      const urls = [];
+      for (const [cv, n] of [[cBrief, 1], [cDetail, 2]]) {
+        const blob = await blobOf(cv);
+        if (!blob) throw new Error('Could not create the images — try uploading the photo instead.');
+        const key = `ig/${a.id}-${Date.now()}-${n}.jpg`;
+        const up = await sb.storage.from('covers').upload(key, blob, { contentType: 'image/jpeg' });
+        if (up.error) throw up.error;
+        urls.push(sb.storage.from('covers').getPublicUrl(key).data.publicUrl);
+      }
       const { data: { session } } = await sb.auth.getSession();
-      const r = await fetch('/api/instagram-publish', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ image_url: imageUrl, caption: $('#igCaption').value, article_id: a.id }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || r.status);
-      $('#igStatus').innerHTML = j.permalink ? `Posted! <a href="${esc(j.permalink)}" target="_blank" style="color:#4da3ff">Open on Instagram</a>` : 'Posted to Instagram!';
+      const call = async body => {
+        const r = await fetch('/api/instagram-publish', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
+      };
+      status('Sending to Instagram…');
+      const { children } = await call({ step: 'items', image_urls: urls });
+      let carousel = null, res = null;
+      for (let i = 0; i < 30; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        res = await call({ step: 'publish', children, carousel, caption: $('#igCaption').value, article_id: a.id });
+        if (res.ok) break;
+        carousel = res.carousel || carousel; status('Instagram is processing the images…');
+      }
+      if (!res?.ok) throw new Error('Instagram took too long — check the account in a minute before trying again.');
+      $('#igStatus').innerHTML = res.permalink ? `Posted! <a href="${esc(res.permalink)}" target="_blank" style="color:#4da3ff">Open on Instagram</a>` : 'Posted to Instagram!';
       toast('Posted to Instagram');
-    } catch (e) { $('#igStatus').textContent = 'Not posted: ' + e.message; toast('Instagram post failed', true); }
+    } catch (e) { status('Not posted: ' + e.message); toast('Instagram post failed', true); }
     btn.disabled = false;
   };
   $('#igCopy').onclick = async () => {
