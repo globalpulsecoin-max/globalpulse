@@ -28,19 +28,23 @@ function fitText(ctx, text, maxW, maxLines, start, min, font) {
   return { size: min, lines: cut };
 }
 
-// opts: { title, excerpt, category:{name,color}, breaking, showSummary, format, photo (Image|null), logo (Image|null) }
+// opts: { title, excerpt, category:{name,color}, breaking, showSummary, format, photo (Image|null), logo (Image|null),
+//         mode: 'brief' | 'detail' (Instagram carousel slides), points: [..] (detail slide), slideNote }
 export function drawPost(canvas, o) {
   const [W, H] = FORMATS[o.format] || FORMATS.post;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
-  const photoH = Math.round(H * (o.format === 'story' ? 0.52 : o.format === 'square' ? 0.5 : 0.56));
+  const detail = o.mode === 'detail';
+  const photoH = Math.round(H * (detail ? 0.27 : o.mode === 'brief' ? 0.5 : o.format === 'story' ? 0.52 : o.format === 'square' ? 0.5 : 0.56));
 
   // background + photo (cover-fit)
   ctx.fillStyle = NAVY; ctx.fillRect(0, 0, W, H);
   if (o.photo) {
     const r = Math.max(W / o.photo.width, photoH / o.photo.height);
     const w = o.photo.width * r, h = o.photo.height * r;
-    ctx.drawImage(o.photo, (W - w) / 2, (photoH - h) / 2, w, h);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, photoH); ctx.clip();          // keep tall photos inside the photo area
+    ctx.drawImage(o.photo, (W - w) / 2, (photoH - h) * 0.4, w, h);
+    ctx.restore();
   } else {
     const g = ctx.createLinearGradient(0, 0, W, photoH);
     g.addColorStop(0, o.category?.color || BLUE); g.addColorStop(1, NAVY);
@@ -57,20 +61,26 @@ export function drawPost(canvas, o) {
 
   const pad = 72;
   if (o.logo) { const lh = 64, lw = o.logo.width * lh / o.logo.height; ctx.drawImage(o.logo, pad, 56, lw, lh); }
-  else { ctx.fillStyle = '#fff'; ctx.font = '800 54px Inter, sans-serif'; ctx.textBaseline = 'top'; ctx.fillText('GlobalPulse', pad, 60); }
+  else { ctx.fillStyle = '#fff'; ctx.font = '800 54px Inter8, Inter, sans-serif'; ctx.textBaseline = 'top'; ctx.fillText('GlobalPulse', pad, 60); }
 
-  // breaking banner
-  if (o.breaking) {
-    ctx.font = '800 34px Inter, sans-serif'; ctx.textBaseline = 'middle';
-    const t = 'BREAKING NEWS', tw = ctx.measureText(t).width + 56;
-    ctx.fillStyle = RED; ctx.fillRect(W - pad - tw, 60, tw, 60);
+  // banner top-right: BREAKING NEWS, or BRIEF / IN DETAIL on carousel slides
+  const banner = o.breaking && !detail ? ['BREAKING NEWS', RED] : o.mode === 'brief' ? ['BRIEF', BLUE] : detail ? ['IN DETAIL', BLUE] : null;
+  if (banner) {
+    ctx.font = '800 34px Inter8, Inter, sans-serif'; ctx.textBaseline = 'middle';
+    const t = banner[0], tw = ctx.measureText(t).width + 56;
+    ctx.fillStyle = banner[1]; ctx.fillRect(W - pad - tw, 60, tw, 60);
     ctx.fillStyle = '#fff'; ctx.fillText(t, W - pad - tw + 28, 91);
+  }
+  if (o.photoIsAI) {                                   // honest label on AI-made photos
+    ctx.font = '600 22px Inter6, Inter, sans-serif'; const t = 'AI-generated image', tw = ctx.measureText(t).width + 24;
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(W - pad - tw, photoH - 150, tw, 36);
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(t, W - pad - tw + 12, photoH - 131);
   }
 
   // text block
   let y = photoH + (o.format === 'story' ? 10 : 0);
   if (o.category) {
-    ctx.font = '800 30px Inter, sans-serif'; ctx.textBaseline = 'middle';
+    ctx.font = '800 30px Inter8, Inter, sans-serif'; ctx.textBaseline = 'middle';
     const label = o.category.name.toUpperCase(), cw = ctx.measureText(label).width + 40;
     ctx.fillStyle = o.category.color || BLUE; ctx.fillRect(pad, y - 30, cw, 56);
     ctx.fillStyle = '#fff'; ctx.fillText(label, pad + 20, y - 1);
@@ -78,28 +88,60 @@ export function drawPost(canvas, o) {
   }
   const textW = W - pad * 2;
   const bottomReserve = 150;
-  const room = H - y - bottomReserve - (o.showSummary && o.excerpt ? 150 : 0);
-  const maxLines = Math.max(2, Math.floor(room / 84));
-  const head = fitText(ctx, o.title || '', textW, Math.min(maxLines, 6), o.format === 'story' ? 92 : 80, 50, s => `700 ${s}px "Playfair Display", Georgia, serif`);
-  ctx.fillStyle = '#fff'; ctx.textBaseline = 'top';
-  ctx.font = `700 ${head.size}px "Playfair Display", Georgia, serif`;
-  const lh = Math.round(head.size * 1.18);
-  head.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * lh));
-  y += head.lines.length * lh + 26;
 
-  if (o.showSummary && o.excerpt) {
-    const sum = fitText(ctx, o.excerpt, textW, 3, 36, 30, s => `400 ${s}px Inter, sans-serif`);
-    ctx.fillStyle = '#c7d3e3'; ctx.font = `400 ${sum.size}px Inter, sans-serif`;
-    sum.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * sum.size * 1.4));
+  if (detail) {
+    // headline (smaller), summary, key points
+    const head = fitText(ctx, o.title || '', textW, 3, 62, 44, s => `700 ${s}px "Playfair Display", Georgia, serif`);
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'top'; ctx.font = `700 ${head.size}px "Playfair Display", Georgia, serif`;
+    const lh = Math.round(head.size * 1.18);
+    head.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * lh));
+    y += head.lines.length * lh + 24;
+    const points = (o.points || []).filter(Boolean).slice(0, 4);
+    const pointsH = points.length ? 50 + points.length * 72 : 0;
+    const sumRoom = H - bottomReserve - y - pointsH - 20;
+    if (o.excerpt && sumRoom > 60) {
+      const sum = fitText(ctx, o.excerpt, textW, Math.max(1, Math.floor(sumRoom / 44)), 32, 28, s => `400 ${s}px Inter4, Inter, sans-serif`);
+      ctx.fillStyle = '#c7d3e3'; ctx.font = `400 ${sum.size}px Inter4, Inter, sans-serif`;
+      sum.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * sum.size * 1.4));
+      y += sum.lines.length * sum.size * 1.4 + 26;
+    }
+    if (points.length) {
+      ctx.fillStyle = '#4da3ff'; ctx.font = '800 28px Inter8, Inter, sans-serif'; ctx.textBaseline = 'top';
+      ctx.fillText('KEY POINTS', pad, y); y += 50;
+      const step = Math.min(80, (H - bottomReserve - y) / points.length);
+      points.forEach((p, i) => {
+        const py = y + i * step;
+        ctx.fillStyle = BLUE; ctx.beginPath(); ctx.arc(pad + 10, py + 18, 9, 0, Math.PI * 2); ctx.fill();
+        const f = fitText(ctx, p, textW - 40, 2, 31, 25, s => `600 ${s}px Inter6, Inter, sans-serif`);
+        ctx.fillStyle = '#fff'; ctx.font = `600 ${f.size}px Inter6, Inter, sans-serif`; ctx.textBaseline = 'top';
+        f.lines.forEach((l, k) => ctx.fillText(l, pad + 36, py + k * f.size * 1.2));
+      });
+    }
+  } else {
+    const showSum = (o.showSummary || o.mode === 'brief') && o.excerpt;
+    const room = H - y - bottomReserve - (showSum ? 150 : 0);
+    const maxLines = Math.max(o.mode === 'brief' ? 3 : 2, Math.floor(room / 84));
+    const head = fitText(ctx, o.title || '', textW, Math.min(maxLines, 6), o.format === 'story' ? 92 : 80, 50, s => `700 ${s}px "Playfair Display", Georgia, serif`);
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'top';
+    ctx.font = `700 ${head.size}px "Playfair Display", Georgia, serif`;
+    const lh = Math.round(head.size * 1.18);
+    head.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * lh));
+    y += head.lines.length * lh + 26;
+    if (showSum) {
+      const sum = fitText(ctx, o.excerpt, textW, 3, 36, 30, s => `400 ${s}px Inter4, Inter, sans-serif`);
+      ctx.fillStyle = '#c7d3e3'; ctx.font = `400 ${sum.size}px Inter4, Inter, sans-serif`;
+      sum.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * sum.size * 1.4));
+    }
   }
 
   // footer bar
   const fy = H - 110;
   ctx.fillStyle = BLUE; ctx.fillRect(0, H - 8, W, 8);
   ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pad, fy); ctx.lineTo(W - pad, fy); ctx.stroke();
-  ctx.textBaseline = 'middle'; ctx.font = '700 32px Inter, sans-serif'; ctx.fillStyle = '#fff';
-  ctx.fillText(o.format === 'story' ? 'Full story: link in bio' : 'Read the full story · link in bio', pad, fy + 50);
-  ctx.font = '600 30px Inter, sans-serif'; ctx.fillStyle = '#4da3ff'; ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle'; ctx.font = '700 32px Inter7, Inter, sans-serif'; ctx.fillStyle = '#fff';
+  const note = o.slideNote || (o.format === 'story' ? 'Full story: link in bio' : 'Read the full story · link in bio');
+  ctx.fillText(note, pad, fy + 50);
+  ctx.font = '600 30px Inter6, Inter, sans-serif'; ctx.fillStyle = '#4da3ff'; ctx.textAlign = 'right';
   ctx.fillText('globalpulse.co.in', W - pad, fy + 50); ctx.textAlign = 'left';
 }
 
