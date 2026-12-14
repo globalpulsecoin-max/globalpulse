@@ -17,6 +17,7 @@ export async function mountAuthButtons(slot) {
       ? `<div class="acct"><button class="avatar" id="acctBtn" aria-label="Your account">${esc(nameOf(u)[0] || '?').toUpperCase()}</button>
            <div class="acct-menu" id="acctMenu" hidden>
              <div class="acct-name">${esc(nameOf(u))}<small>${esc(u.email)}</small></div>
+             <a href="/admin/" id="adminLink" hidden>⚙ Admin panel</a>
              <a href="/profile">My saved stories</a>
              <button id="signOut">Sign out</button>
            </div></div>`
@@ -25,6 +26,7 @@ export async function mountAuthButtons(slot) {
       $('#acctBtn').onclick = e => { e.stopPropagation(); $('#acctMenu').hidden = !$('#acctMenu').hidden; };
       document.addEventListener('click', () => { const m = $('#acctMenu'); if (m) m.hidden = true; });
       $('#signOut').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+      sb.rpc('is_admin').then(({ data }) => { if (data === true && $('#adminLink')) $('#adminLink').hidden = false; }).catch(() => {});
     } else {
       $('#signInBtn').onclick = () => openAuth('signin');
       $('#joinBtn').onclick = () => openAuth('join');
