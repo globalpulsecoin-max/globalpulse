@@ -13,7 +13,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createClient } from '@supabase/supabase-js';
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
-import { pickEdition, editionNo, clip, PAPER_SIZE } from '../public/assets/js/paper.js';
+import { pickEdition, editionNo, clip, summaryOf, PAPER_SIZE } from '../public/assets/js/paper.js';
 import { findPhoto } from './lib/ig-photo.mjs';
 import { getToken, publishCarousel } from './lib/instagram-api.mjs';
 
@@ -133,7 +133,7 @@ function slide1() {
   ctx.fillStyle = INK; ctx.font = '48px PF9';
   y = para(ctx, lead.title, M, y + 68, W - 2 * M, 55, pic?.photo ? 3 : 5);
   ctx.font = '26px SS4'; ctx.fillStyle = '#2b2b2b';
-  y = para(ctx, lead.excerpt, M, y + 14, W - 2 * M, 37, pic?.photo ? 2 : 4) + 8;
+  y = para(ctx, summaryOf(lead), M, y + 14, W - 2 * M, 37, pic?.photo ? 2 : 4) + 8;
   hr(ctx, y, 1.5);
   ctx.fillStyle = INK; ctx.font = '19px IN7'; spaced(ctx, 'ALSO IN TODAY\'S PAPER', M, y + 38, 2);
   y += 54;
@@ -163,7 +163,7 @@ function listSlide(no, items, startN) {
     y = para(ctx, a.title, x, y + 82, colW, 35, 3);
     ctx.fillStyle = '#2b2b2b'; ctx.font = '22px SS4';
     const room = Math.floor((top + (row + 1) * rowH - 18 - (y + 4)) / 30);
-    if (room > 0) para(ctx, clip(T(a.excerpt), 220), x, y + 8, colW, 30, Math.min(room, 4));
+    if (room > 0 && summaryOf(a)) para(ctx, clip(T(summaryOf(a)), 220), x, y + 8, colW, 30, Math.min(room, 4));
     if (row < rows - 1) { ctx.fillStyle = RULE; ctx.fillRect(x, top + (row + 1) * rowH - 4, colW, 1); }
   });
   if (no === 3 && items.length % 2) {                        // empty last cell → call to action
