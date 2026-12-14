@@ -1,0 +1,39 @@
+name: Daily newspaper on Instagram
+
+# Posts "Today's Newspaper" — the day's top 16 stories as a 3-slide carousel in the
+# GlobalPulse broadsheet style — once every morning. Same stories as globalpulse.co.in/newspaper.
+on:
+  schedule:
+    - cron: '53 2 * * *'      # 08:23 India time every day (GitHub may start it a few minutes late)
+  workflow_dispatch:          # "Run workflow" button
+    inputs:
+      force:
+        description: 'Post again even if today''s newspaper was already posted'
+        type: boolean
+        default: false
+
+concurrency:
+  group: newspaper
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Post today's newspaper to Instagram
+        run: node scripts/newspaper.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
+          NP_FORCE: ${{ inputs.force && '1' || '' }}
+          IG_AI_IMAGES: ${{ vars.IG_AI_IMAGES }}
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}
