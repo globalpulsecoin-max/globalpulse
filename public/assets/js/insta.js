@@ -276,22 +276,20 @@ export async function instaView(view, articleId, { sb, toast, esc }) {
         return j;
       };
       const wait = ms => new Promise(r => setTimeout(r, ms));
-      const children = [];
-      for (const [i, u] of urls.entries()) {                 // one slide per request, retried if Instagram is slow
-        for (let t = 1; ; t++) {
-          status(`Sending image ${i + 1} of ${urls.length} to Instagram${t > 1 ? ` (try ${t})` : ''}…`);
-          try { children.push((await call({ step: 'item', image_url: u })).id); break; }
-          catch (e) { if (!e.retry || t >= 4) throw new Error(e.retry ? 'Instagram is having trouble fetching the images right now — please try again in a few minutes.' : e.message); await wait(5000); }
-        }
+      // Posting runs on GitHub (Instagram can take longer to fetch images than a website request may wait);
+      // this page waits for the result and shows the link.
+      const request_id = `${a.id}x${Date.now()}`;
+      status('Sending to Instagram…');
+      await call({ step: 'queue', image_urls: urls, caption: $('#igCaption').value, article_id: a.id, request_id });
+      let res = null;
+      for (let i = 0; i < 60 && !res; i++) {                 // up to ~5 minutes
+        await wait(5000);
+        status(`Posting to Instagram… (${(i + 1) * 5}s — usually 1–2 minutes; you can leave this page, it will still post)`);
+        const s = await call({ step: 'status', request_id }).catch(() => ({ done: false }));
+        if (s.done) res = s;
       }
-      let carousel = null, res = null;
-      for (let i = 0; i < 30; i++) {
-        await new Promise(r => setTimeout(r, 2000));
-        res = await call({ step: 'publish', children, carousel, caption: $('#igCaption').value, article_id: a.id }).catch(e => { if (e.retry) return { wait: true, carousel }; throw e; });
-        if (res.ok) break;
-        carousel = res.carousel || carousel; status('Instagram is processing the images…');
-      }
-      if (!res?.ok) throw new Error('Instagram took too long — check the account in a minute before trying again.');
+      if (!res) throw new Error('Still posting — check Instagram in a few minutes (it keeps going even if you close this page).');
+      if (!res.ok) throw new Error(res.error || 'Instagram did not accept the post');
       $('#igStatus').innerHTML = res.permalink ? `Posted! <a href="${esc(res.permalink)}" target="_blank" style="color:#4da3ff">Open on Instagram</a>` : 'Posted to Instagram!';
       toast('Posted to Instagram');
     } catch (e) { status('Not posted: ' + e.message); toast('Instagram post failed', true); }
