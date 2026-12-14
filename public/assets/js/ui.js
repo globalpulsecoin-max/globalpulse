@@ -62,7 +62,8 @@ export async function mountChrome({ active = '' } = {}) {
   let cats = [];
   try { cats = await getCategories(); } catch (e) { console.warn('categories', e); }
 
-  const nav = [`<a href="/" class="${active === 'home' ? 'active' : ''}">Home</a>`]
+  const nav = [`<a href="/" class="${active === 'home' ? 'active' : ''}">Home</a>`,
+    `<a href="/newspaper" class="${active === 'newspaper' ? 'active' : ''}">📰 Newspaper</a>`]
     .concat(cats.map(c => `<a href="${esc(catUrl(c.slug))}" class="${active === c.slug ? 'active' : ''}">${esc(c.name)}</a>`)).join('');
 
   const header = document.createElement('div');
@@ -114,7 +115,7 @@ export async function mountChrome({ active = '' } = {}) {
         </div>
         <div><h4>Sections</h4>${cats.slice(0, 5).map(c => `<a href="${esc(catUrl(c.slug))}">${esc(c.name)}</a>`).join('')}</div>
         <div><h4>More</h4>${cats.slice(5).map(c => `<a href="${esc(catUrl(c.slug))}">${esc(c.name)}</a>`).join('')}</div>
-        <div><h4>Company</h4><a href="/archive">News Archive</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/advertise">Advertise</a><a href="/privacy">Privacy Policy</a></div>
+        <div><h4>Company</h4><a href="/newspaper">Today\'s Newspaper</a><a href="/archive">News Archive</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/advertise">Advertise</a><a href="/privacy">Privacy Policy</a></div>
       </div>
       <div class="copy"><span>© ${new Date().getFullYear()} ${esc(SITE.name)}. All rights reserved.</span><span>globalpulse.co.in</span></div>
     </div>`;
