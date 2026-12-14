@@ -270,14 +270,24 @@ export async function instaView(view, articleId, { sb, toast, esc }) {
       const { data: { session } } = await sb.auth.getSession();
       const call = async body => {
         const r = await fetch('/api/instagram-publish', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
-        const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
+        const txt = await r.text(); let j;
+        try { j = JSON.parse(txt); } catch { j = { error: 'The server took too long to answer', retry: true }; }   // Netlify's time-limit page
+        if (!r.ok) { const e = new Error(j.error || r.status); e.retry = !!j.retry; throw e; }
+        return j;
       };
-      status('Sending to Instagram…');
-      const { children } = await call({ step: 'items', image_urls: urls });
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const children = [];
+      for (const [i, u] of urls.entries()) {                 // one slide per request, retried if Instagram is slow
+        for (let t = 1; ; t++) {
+          status(`Sending image ${i + 1} of ${urls.length} to Instagram${t > 1 ? ` (try ${t})` : ''}…`);
+          try { children.push((await call({ step: 'item', image_url: u })).id); break; }
+          catch (e) { if (!e.retry || t >= 4) throw new Error(e.retry ? 'Instagram is having trouble fetching the images right now — please try again in a few minutes.' : e.message); await wait(5000); }
+        }
+      }
       let carousel = null, res = null;
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 2000));
-        res = await call({ step: 'publish', children, carousel, caption: $('#igCaption').value, article_id: a.id });
+        res = await call({ step: 'publish', children, carousel, caption: $('#igCaption').value, article_id: a.id }).catch(e => { if (e.retry) return { wait: true, carousel }; throw e; });
         if (res.ok) break;
         carousel = res.carousel || carousel; status('Instagram is processing the images…');
       }
