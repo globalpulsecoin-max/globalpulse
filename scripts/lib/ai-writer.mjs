@@ -49,7 +49,22 @@ Reply with JSON only: {"excerpt": "...", "paragraphs": ["...", "..."], "points":
 let claude, geminiModel;
 async function askClaude(text) {
   if (!claude) { const { default: Anthropic } = await import('@anthropic-ai/sdk'); claude = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }); }
-  const msg = await claude.messages.create({ model: process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5', max_tokens: 2500, messages: [{ role: 'user', content: text }] });
+  // Structured output via a forced tool call — always valid data, no JSON quoting problems
+  const msg = await claude.messages.create({
+    model: process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5', max_tokens: 2500,
+    tools: [{
+      name: 'save_story', description: 'Save the finished GlobalPulse news story.',
+      input_schema: { type: 'object', required: ['excerpt', 'paragraphs', 'points'], properties: {
+        excerpt: { type: 'string', description: '2 sentences with the most important facts' },
+        paragraphs: { type: 'array', items: { type: 'string' }, description: '3 or 4 paragraphs, 170-230 words in total' },
+        points: { type: 'array', items: { type: 'string' }, description: '4 or 5 key points, 4-10 words each' },
+      } },
+    }],
+    tool_choice: { type: 'tool', name: 'save_story' },
+    messages: [{ role: 'user', content: text.replace(/Reply with JSON only:[^\n]*$/, 'Save the story with the save_story tool.') }],
+  });
+  const use = msg.content.find(c => c.type === 'tool_use');
+  if (use?.input) return JSON.stringify(use.input);
   return msg.content.find(c => c.type === 'text')?.text || '';
 }
 async function pickGeminiModel(key) {
