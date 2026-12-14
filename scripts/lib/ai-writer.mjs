@@ -49,7 +49,7 @@ Reply with JSON only: {"excerpt": "...", "paragraphs": ["...", "..."], "points":
 let claude, geminiModel;
 async function askClaude(text) {
   if (!claude) { const { default: Anthropic } = await import('@anthropic-ai/sdk'); claude = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }); }
-  const msg = await claude.messages.create({ model: process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5', max_tokens: 1500, messages: [{ role: 'user', content: text }] });
+  const msg = await claude.messages.create({ model: process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5', max_tokens: 2500, messages: [{ role: 'user', content: text }] });
   return msg.content.find(c => c.type === 'text')?.text || '';
 }
 async function pickGeminiModel(key) {
@@ -89,11 +89,25 @@ export async function writeStory({ title, raw = '', url, source = '', category =
   const page = await pageText(url);
   if ((raw + page).length < 80) return null;                 // nothing to write from
   const text = prompt({ title, raw, page, source, category });
-  const out = provider === 'claude' ? await askClaude(text) : await askGemini(text);
-  const j = JSON.parse(out.match(/\{[\s\S]*\}/)?.[0] || 'null');
-  const paras = (j?.paragraphs || []).map(strip).filter(Boolean);
-  const points = (j?.points || []).map(strip).filter(Boolean).slice(0, 5);
-  if (!paras.length) throw new Error('AI returned no story');
+  const ask = t => provider === 'claude' ? askClaude(t) : askGemini(t);
+  const asList = v => Array.isArray(v) ? v.map(x => typeof x === 'string' ? x : (x?.text || x?.paragraph || x?.point || ''))
+    : typeof v === 'string' ? v.split(/\n\s*\n|\n/) : [];
+  const parse = out => {
+    const s = String(out || '').replace(/```(?:json)?/gi, '');
+    let j = null;
+    try { j = JSON.parse(s.match(/\{[\s\S]*\}/)?.[0] || 'null'); } catch { j = null; }
+    if (j && typeof j === 'object' && !Array.isArray(j)) j = j.story || j.article || j.result || j;
+    const paras = asList(j?.paragraphs ?? j?.body ?? j?.content ?? j?.story ?? j?.text).map(strip).filter(p => p.length > 20);
+    const points = asList(j?.points ?? j?.key_points ?? j?.keyPoints ?? j?.highlights).map(strip).filter(Boolean).slice(0, 5);
+    return { j: j || {}, paras, points };
+  };
+  let out = await ask(text);
+  let { j, paras, points } = parse(out);
+  if (!paras.length) {                                        // one retry with a stricter reminder
+    out = await ask(text + '\n\nIMPORTANT: reply with ONE valid JSON object only, no other text. "paragraphs" must be an array of strings.');
+    ({ j, paras, points } = parse(out));
+  }
+  if (!paras.length) throw new Error('AI returned no story: ' + String(out || '(empty reply)').replace(/\s+/g, ' ').slice(0, 140));
   const content = paras.map(p => `<p>${esc(p)}</p>`).join('\n') + (points.length ? `\n<h3>Key points</h3>\n<ul>${points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : '');
   return { excerpt: strip(j.excerpt || paras[0]).slice(0, 500), content, points, provider };
 }
