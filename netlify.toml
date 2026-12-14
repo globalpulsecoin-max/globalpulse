@@ -70,6 +70,10 @@
   to = "/privacy.html"
   status = 200
 [[redirects]]
+  from = "/newspaper"
+  to = "/newspaper.html"
+  status = 200
+[[redirects]]
   from = "/archive"
   to = "/archive.html"
   status = 200
@@ -87,9 +91,20 @@
   status = 200
 
 [[headers]]
-  for = "/assets/*"
+  for = "/assets/img/*"
   [headers.values]
     Cache-Control = "public, max-age=604800"
+
+# Scripts and styles: always check for a newer version, so updates show up straight away
+[[headers]]
+  for = "/assets/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/assets/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
 
 [[headers]]
   for = "/admin/*"
