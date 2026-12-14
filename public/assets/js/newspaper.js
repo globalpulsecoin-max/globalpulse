@@ -2,7 +2,7 @@
 // ?date=YYYY-MM-DD shows an earlier day's edition.
 import { sb } from './api.js';
 import { mountChrome, $, esc, url } from './ui.js';
-import { pickEdition, editionNo, clip, PAPER_SIZE } from './paper.js?v=1';
+import { pickEdition, editionNo, clip, summaryOf, PAPER_SIZE } from './paper.js?v=2';
 
 const IST = 'Asia/Kolkata';
 const todayKey = () => new Date().toLocaleDateString('en-CA', { timeZone: IST });
@@ -37,7 +37,7 @@ if (error || !data?.length) {
   const ed = pickEdition(data, PAPER_SIZE, end.getTime());
   const [lead, ...rest] = ed;
   const cat = a => esc(a.category?.name || 'News');
-  const paras = String(lead.excerpt || '').match(/[^.!?]+[.!?]+["”’']?\s*/g) || [lead.excerpt || ''];
+  const paras = String(summaryOf(lead) || '').match(/[^.!?]+[.!?]+["”’']?\s*/g) || [''];
   const half = Math.ceil(paras.length / 2);
   paper.innerHTML = `
     <div class="np-top"><span>Vol. I · No. ${editionNo(dateObj)}</span><span>Bengaluru Edition</span><span>globalpulse.co.in</span></div>
@@ -59,7 +59,7 @@ if (error || !data?.length) {
         <a class="np-item" href="${url(a)}">
           <div class="h"><span class="n">${i + 2}</span><span class="c">${cat(a)}</span></div>
           <h3>${esc(a.title)}</h3>
-          <p>${esc(clip(a.excerpt, 150))}</p>
+          ${summaryOf(a) ? `<p>${esc(clip(summaryOf(a), 150))}</p>` : ''}
         </a>`).join('')}
     </section>
     <div class="np-foot"><span>Read every story in full at globalpulse.co.in</span><span>Instagram @globalpulse.in_</span></div>`;

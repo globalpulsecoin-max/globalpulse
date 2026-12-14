@@ -9,7 +9,16 @@
 const INDIA = /\b(India|Indian|Bharat|Modi|Lok Sabha|Rajya Sabha|RBI|ISRO|BCCI|IPL|Bengaluru|Bangalore|Karnataka|Mumbai|Delhi|Chennai|Kolkata|Hyderabad|Kerala|Tamil Nadu|Maharashtra|Gujarat|West Bengal|Telangana|Andhra|Odisha|Punjab|Assam|Goa|rupee|crore|lakh)\b|₹/i;
 const STOP = new Set('a an the of to in on for and or with at by from as is are was were be after over into says said ahead new its it this that how why what who'.split(' '));
 const words = t => new Set(String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w)));
-const same = (a, b) => { const A = words(a), B = words(b); let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.max(1, Math.min(A.size, B.size)) >= 0.5; };
+const names = t => new Set((String(t || '').match(/\b[A-Z][A-Za-z]{2,}\b/g) || []).map(w => w.toLowerCase()).filter(w => !STOP.has(w)));
+// same news? half the key words shared, or 3+ shared words including a name (IndiGo, Modi…)
+const same = (a, b) => {
+  const A = words(a), B = words(b); let n = 0; for (const w of A) if (B.has(w)) n++;
+  if (n / Math.max(1, Math.min(A.size, B.size)) >= 0.5) return true;
+  const NA = names(a); let named = false; for (const w of names(b)) if (NA.has(w) && A.has(w)) named = true;
+  return n >= 3 && named;
+};
+// a summary that only repeats the headline adds nothing
+export const summaryOf = a => { const t = String(a.title || '').trim(), e = String(a.excerpt || '').trim(); return !e || e === t || e.startsWith(t) ? '' : e; };
 
 export const PAPER_SIZE = 16;
 export const isIndian = a => a.category?.slug === 'india' || INDIA.test(`${a.title} ${a.excerpt || ''}`);
