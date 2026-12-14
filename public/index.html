@@ -28,6 +28,12 @@
     .np-t small{font-size:12px;color:#555}
     .np-go{margin-left:6px;background:#10204a;color:#fff;font-size:13px;font-weight:700;padding:7px 12px;border-radius:7px;white-space:nowrap}
     @media (max-width:560px){.np-open{width:100%}.np-go{margin-left:auto}}
+    .np-float{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;align-items:center;gap:10px;background:#f6f1e6;color:#10204a;border:1px solid #d9cfb8;border-radius:999px;padding:8px 16px 8px 10px;text-decoration:none;font:700 15px 'Playfair Display',serif;box-shadow:0 8px 28px rgba(0,0,0,.45);opacity:0;transform:translateY(16px);pointer-events:none;transition:opacity .25s,transform .25s}
+    .np-float.show{opacity:1;transform:none;pointer-events:auto}
+    .np-float:hover{box-shadow:0 10px 32px rgba(0,0,0,.55)}
+    .np-float img{width:28px;height:24px;object-fit:contain}
+    .np-float small{font:700 12px Inter,sans-serif;background:#10204a;color:#fff;border-radius:999px;padding:4px 9px}
+    @media (max-width:560px){.np-float{right:12px;bottom:12px;font-size:14px}}
   </style>
   <!-- Google AdSense: paste your AdSense <script> line here -->
 </head>
@@ -60,6 +66,20 @@
 
     <div id="sections"></div>
   </main>
+  <a class="np-float" id="npFloat" href="/newspaper" target="_blank" rel="noopener" aria-label="Open today's newspaper in a new window" tabindex="-1">
+    <img src="/assets/img/logo-mark.png" alt="" width="28" height="24">Today's Newspaper<small>Open ↗</small>
+  </a>
+  <script>
+    // Floating newspaper button: shows while the top "Today's Newspaper" card is scrolled out of view
+    (function () {
+      var card = document.querySelector('.np-open'), fl = document.getElementById('npFloat');
+      if (!card || !fl || !('IntersectionObserver' in window)) return;
+      new IntersectionObserver(function (e) {
+        var hidden = !e[0].isIntersecting && e[0].boundingClientRect.top < 0;
+        fl.classList.toggle('show', hidden); fl.tabIndex = hidden ? 0 : -1;
+      }).observe(card);
+    })();
+  </script>
   <script type="module" src="/assets/js/home.js"></script>
 </body>
 </html>
