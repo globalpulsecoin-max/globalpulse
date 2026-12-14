@@ -62,8 +62,7 @@ export async function mountChrome({ active = '' } = {}) {
   let cats = [];
   try { cats = await getCategories(); } catch (e) { console.warn('categories', e); }
 
-  const nav = [`<a href="/" class="${active === 'home' ? 'active' : ''}">Home</a>`,
-    `<a href="/newspaper" class="${active === 'newspaper' ? 'active' : ''}">📰 Newspaper</a>`]
+  const nav = [`<a href="/" class="${active === 'home' ? 'active' : ''}">Home</a>`]
     .concat(cats.map(c => `<a href="${esc(catUrl(c.slug))}" class="${active === c.slug ? 'active' : ''}">${esc(c.name)}</a>`)).join('');
 
   const header = document.createElement('div');
