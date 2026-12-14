@@ -1,0 +1,47 @@
+name: Post to Instagram (from admin)
+
+# Started by the "Post to Instagram" button in Admin → Instagram (through /api/instagram-publish).
+on:
+  workflow_dispatch:
+    inputs:
+      image_urls:
+        description: 'JSON list of slide image links (GlobalPulse storage)'
+        required: true
+      caption:
+        description: 'Caption'
+        required: true
+      article_id:
+        description: 'Article id (marks it as posted)'
+        required: false
+        default: ''
+      request_id:
+        description: 'Lets the admin page see the result'
+        required: false
+        default: ''
+
+concurrency:
+  group: instagram-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Post to Instagram
+        run: node scripts/ig-manual.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
+          IMAGE_URLS: ${{ inputs.image_urls }}
+          CAPTION: ${{ inputs.caption }}
+          ARTICLE_ID: ${{ inputs.article_id }}
+          REQUEST_ID: ${{ inputs.request_id }}
