@@ -2,10 +2,8 @@
 // ?date=YYYY-MM-DD shows an earlier day's edition.
 import { sb } from './api.js';
 import { mountChrome, $, esc, url } from './ui.js';
-import { pickEdition, editionNo, clip, summaryOf, PAPER_SIZE } from './paper.js?v=2';
+import { loadEdition, editionNo, clip, summaryOf, todayKey, IST } from './paper.js?v=3';
 
-const IST = 'Asia/Kolkata';
-const todayKey = () => new Date().toLocaleDateString('en-CA', { timeZone: IST });
 const qs = new URLSearchParams(location.search);
 const key = /^\d{4}-\d{2}-\d{2}$/.test(qs.get('date') || '') ? qs.get('date') : todayKey();
 const isToday = key === todayKey();
@@ -21,20 +19,14 @@ const dateObj = new Date(`${key}T12:00:00+05:30`);
 const longDate = dateObj.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: IST });
 document.title = `${isToday ? "Today's" : longDate} Newspaper — GlobalPulse`;
 
-// Stories of that day (India time). Early in the morning "today" has few stories,
-// so today's edition looks back 24 hours instead.
-const start = isToday ? new Date(Date.now() - 864e5) : new Date(`${key}T00:00:00+05:30`);
-const end = isToday ? new Date() : new Date(`${key}T23:59:59+05:30`);
-const { data, error } = await sb.from('articles')
-  .select('id,title,slug,excerpt,cover_image,published_at,view_count,is_featured,is_breaking,source_name,category:categories(name,slug)')
-  .gte('published_at', start.toISOString()).lte('published_at', end.toISOString())
-  .order('published_at', { ascending: false }).limit(200);
+// The editors' version if one was saved in Admin → Newspaper, otherwise picked automatically
+let ed = [], error = null;
+try { ed = (await loadEdition(sb, key)).items; } catch (e) { error = e; console.error(e); }
 
 const paper = $('#paper');
-if (error || !data?.length) {
+if (error || !ed.length) {
   paper.innerHTML = `<div class="np-empty">${error ? 'Could not load the newspaper. Please refresh.' : 'No edition for this day yet.'}</div>`;
 } else {
-  const ed = pickEdition(data, PAPER_SIZE, end.getTime());
   const [lead, ...rest] = ed;
   const cat = a => esc(a.category?.name || 'News');
   const paras = String(summaryOf(lead) || '').match(/[^.!?]+[.!?]+["”’']?\s*/g) || [''];

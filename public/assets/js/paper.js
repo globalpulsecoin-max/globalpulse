@@ -57,3 +57,36 @@ export function editionNo(date = new Date()) {
 }
 
 export const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…'; };
+
+// ── editions (the website, Admin → Newspaper and the Instagram post all load them this way) ──
+export const IST = 'Asia/Kolkata';
+export const todayKey = () => new Date().toLocaleDateString('en-CA', { timeZone: IST });
+// today's paper looks back 24 hours (few stories early in the morning); earlier days use that India date
+export function dayWindow(key) {
+  return key === todayKey() ? [new Date(Date.now() - 864e5), new Date()]
+    : [new Date(`${key}T00:00:00+05:30`), new Date(`${key}T23:59:59+05:30`)];
+}
+export const PAPER_FIELDS = 'id,title,slug,excerpt,cover_image,source_url,source_name,published_at,view_count,is_featured,is_breaking,status,category:categories(name,slug)';
+
+// candidates for a day: the live stories of that day
+export async function dayStories(sb, key, limit = 200) {
+  const [start, end] = dayWindow(key);
+  const { data, error } = await sb.from('articles').select(PAPER_FIELDS)
+    .in('status', ['published', 'scheduled']).gte('published_at', start.toISOString()).lte('published_at', end.toISOString())
+    .order('published_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return data || [];
+}
+
+// the saved (edited) edition if an editor saved one in Admin → Newspaper, else the automatic pick
+export async function loadEdition(sb, key) {
+  const { data: saved } = await sb.from('newspaper_editions').select('article_ids,updated_at').eq('day', key).maybeSingle();
+  if (saved?.article_ids?.length) {
+    const { data } = await sb.from('articles').select(PAPER_FIELDS).in('id', saved.article_ids);
+    const byId = new Map((data || []).map(a => [Number(a.id), a]));
+    const items = saved.article_ids.map(id => byId.get(Number(id))).filter(Boolean);
+    if (items.length) return { items, edited: true, updatedAt: saved.updated_at };
+  }
+  const pool = await dayStories(sb, key);
+  return { items: pickEdition(pool, PAPER_SIZE, dayWindow(key)[1].getTime()), edited: false, pool };
+}

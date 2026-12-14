@@ -1,5 +1,6 @@
 import { sb } from './api.js';
 import { instaView as instaMaker } from './insta.js';
+import { loadEdition, dayStories, pickEdition, todayKey, PAPER_FIELDS, PAPER_SIZE } from './paper.js?v=3';
 
 const $ = s => document.querySelector(s);
 const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,7 +59,7 @@ function shell() {
     <div class="tabs">
       <button data-t="dash">Dashboard</button><button data-t="list">Articles</button>
       <button data-t="new">+ New article</button><button data-t="cats">Categories</button>
-      <button data-t="comments">Comments</button><button data-t="insta">Instagram</button><button data-t="subs">Subscribers</button>
+      <button data-t="paper">Newspaper</button><button data-t="comments">Comments</button><button data-t="insta">Instagram</button><button data-t="subs">Subscribers</button>
     </div>
     <div class="who"><span>${esc(user.email)}</span><button class="btn ghost sm" id="out" style="color:#fff;border-color:#3b5b8a">Sign out</button></div>
   </div></div>
@@ -71,7 +72,7 @@ function go(t, arg) {
   tab = t;
   const v = $('#view'); v.onclick = null; v.onchange = null; // drop handlers from the previous tab
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t || (t === 'edit' && b.dataset.t === 'new')));
-  ({ dash, list, new: () => editor(), edit: () => editor(arg), cats: catsView, comments: commentsView, subs: subsView, insta: () => instaView(arg) })[t]();
+  ({ dash, list, new: () => editor(), edit: () => editor(arg), cats: catsView, comments: commentsView, subs: subsView, insta: () => instaView(arg), paper: () => paperView(arg) })[t]();
 }
 
 // ── dashboard ───────────────────────────────────────────────
@@ -426,3 +427,95 @@ async function subsView() {
 }
 
 boot().catch(e => { console.error(e); app.innerHTML = `<p class="empty">Admin could not load: ${esc(e.message)}. Check SUPABASE_URL and key in /assets/js/config.js.</p>`; });
+
+// ── newspaper editor ────────────────────────────────────────
+// The newspaper (globalpulse.co.in/newspaper + the morning Instagram post) is picked automatically.
+// Here an editor can remove, add or reorder stories and choose the lead (No. 1), then save.
+// A saved edition replaces the automatic pick for that day; "Back to automatic" deletes it.
+async function paperView(day) {
+  const v = $('#view');
+  const key = day || todayKey();
+  v.innerHTML = '<p class="muted">Loading the newspaper…</p>';
+  let ed, pool;
+  try {
+    ed = await loadEdition(sb, key);
+    pool = ed.pool || await dayStories(sb, key);
+  } catch (e) { return toast(e.message, true); }
+  let list = [...ed.items];
+  const auto = () => pickEdition(pool, PAPER_SIZE);
+
+  const render = () => {
+    const inIds = new Set(list.map(a => a.id));
+    const q = ($('#npq')?.value || '').trim().toLowerCase();
+    const extra = pool.filter(a => !inIds.has(a.id) && (!q || a.title.toLowerCase().includes(q))).slice(0, 40);
+    v.innerHTML = `
+    <div class="panel">
+      <div class="row" style="justify-content:space-between">
+        <div><h2 style="margin:0 0 4px">Newspaper</h2>
+          <span class="muted">${ed.edited ? `✏️ Edited version saved ${fmt(ed.updatedAt)}` : '⚙️ Picked automatically — change anything and press Save'}</span></div>
+        <div class="row">
+          <label style="margin:0">Edition <input type="date" id="npday" value="${key}" max="${todayKey()}" min="2026-12-13" style="width:auto"></label>
+          <a class="btn ghost" href="/newspaper${key === todayKey() ? '' : '?date=' + key}" target="_blank">Preview ↗</a>
+          <button class="btn ghost" id="npauto">Back to automatic</button>
+          <button class="btn" id="npsave">💾 Save edition</button>
+        </div>
+      </div>
+      <p class="muted" style="margin:10px 0 0">No. 1 is the lead story (shown big with its photo). The website shows the saved edition at once.
+        The Instagram newspaper post goes out every morning at about 8:23 — edit today's edition before then for Instagram to use it.</p>
+    </div>
+    <div class="grid2">
+      <div class="panel">
+        <h3 style="margin:0 0 10px">In the newspaper (${list.length}/${PAPER_SIZE})</h3>
+        <table id="nplist"><tbody>${list.map((a, i) => `
+          <tr data-i="${i}">
+            <td style="width:34px;font:700 20px var(--serif);color:${i ? 'var(--muted)' : '#f59e0b'}">${i + 1}</td>
+            <td><div class="t">${esc(a.title)}</div><span class="muted">${esc(a.category?.name || '—')} · ${fmt(a.published_at)}${i === 0 && !a.cover_image ? ' · <b style="color:#fca5a5">no photo — pick a lead with a photo</b>' : ''}</span></td>
+            <td style="white-space:nowrap;text-align:right">
+              ${i ? '<button class="btn ghost sm" data-act="lead" title="Make this the lead story">★ Lead</button>' : '<span class="muted" style="margin-right:6px">Lead</span>'}
+              <button class="btn ghost sm" data-act="up" ${i ? '' : 'disabled'} title="Move up">↑</button>
+              <button class="btn ghost sm" data-act="down" ${i < list.length - 1 ? '' : 'disabled'} title="Move down">↓</button>
+              <button class="btn danger sm" data-act="rm" title="Remove from the newspaper">✕</button>
+            </td></tr>`).join('') || '<tr><td class="muted">No stories — add some from the right.</td></tr>'}</tbody></table>
+      </div>
+      <div class="panel">
+        <h3 style="margin:0 0 10px">Add a story</h3>
+        <input type="text" id="npq" placeholder="Search this day's stories…" value="${esc(q)}">
+        <table id="nppool" style="margin-top:10px"><tbody>${extra.map(a => `
+          <tr data-id="${a.id}"><td><div class="t">${esc(a.title)}</div><span class="muted">${esc(a.category?.name || '—')} · ${fmt(a.published_at)}${a.cover_image ? '' : ' · no photo'}</span></td>
+          <td style="text-align:right"><button class="btn sm" data-act="add" ${list.length >= 20 ? 'disabled' : ''}>+ Add</button></td></tr>`).join('') || '<tr><td class="muted">No more stories for this day.</td></tr>'}</tbody></table>
+      </div>
+    </div>`;
+    const qi = $('#npq'); if (paperView.typing) { qi.focus(); qi.setSelectionRange(q.length, q.length); }
+    qi.oninput = () => { paperView.typing = true; render(); };
+    qi.onblur = () => { paperView.typing = false; };
+    $('#npday').onchange = e => go('paper', e.target.value);
+    $('#nplist').onclick = e => {
+      const act = e.target.dataset.act, tr = e.target.closest('tr[data-i]'); if (!act || !tr) return;
+      const i = +tr.dataset.i;
+      if (act === 'rm') list.splice(i, 1);
+      if (act === 'up') [list[i - 1], list[i]] = [list[i], list[i - 1]];
+      if (act === 'down') [list[i + 1], list[i]] = [list[i], list[i + 1]];
+      if (act === 'lead') list.unshift(list.splice(i, 1)[0]);
+      render();
+    };
+    $('#nppool').onclick = e => {
+      if (e.target.dataset.act !== 'add') return;
+      const a = pool.find(x => String(x.id) === e.target.closest('tr').dataset.id);
+      if (a) { list.push(a); render(); }
+    };
+    $('#npsave').onclick = async () => {
+      if (list.length < 4) return toast('Keep at least 4 stories in the newspaper.', true);
+      const { error } = await sb.from('newspaper_editions').upsert({ day: key, article_ids: list.map(a => a.id), updated_at: new Date().toISOString(), updated_by: user.id });
+      if (error) return toast(error.message, true);
+      toast('Newspaper saved — the website shows it now');
+      ed = { ...ed, edited: true, updatedAt: new Date().toISOString() }; render();
+    };
+    $('#npauto').onclick = async () => {
+      if (!confirm('Go back to the automatic newspaper for this day? Your edits for this day will be removed.')) return;
+      const { error } = await sb.from('newspaper_editions').delete().eq('day', key);
+      if (error) return toast(error.message, true);
+      list = auto(); ed = { ...ed, edited: false }; render(); toast('Back to automatic');
+    };
+  };
+  render();
+}
