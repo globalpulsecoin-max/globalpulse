@@ -24,7 +24,7 @@ export default async (req) => {
   const rows = a.ok ? await a.json() : [];
   if (!rows.length) return json(403, { error: 'Admins only' });
 
-  if (!GH_TOKEN || !GH_REPO) return json(500, { error: 'GITHUB_TOKEN / GITHUB_REPO not set in Netlify environment variables' });
+  if (!GH_TOKEN || !GH_REPO) return json(500, { error: 'GITHUB_TOKEN / GITHUB_REPO not set in Netlify environment variables (after adding them, redeploy the site)' });
 
   // 3) start the workflow
   const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/autopublish.yml/dispatches`, {
@@ -32,6 +32,7 @@ export default async (req) => {
     headers: { Authorization: `Bearer ${GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'GlobalPulse' },
     body: JSON.stringify({ ref: GH_BRANCH }),
   });
+  if (r.status === 401 || r.status === 403) return json(502, { error: 'GitHub refused the GITHUB_TOKEN (expired, deleted, or missing the Actions read & write permission). Make a new token and update it in Netlify.' });
   if (r.status !== 204) return json(502, { error: `GitHub said ${r.status}: ${await r.text()}` });
   return json(200, { ok: true, message: 'Auto-publish started. New articles appear in 2–5 minutes.' });
 };
