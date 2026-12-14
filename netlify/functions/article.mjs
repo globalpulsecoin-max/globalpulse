@@ -56,7 +56,7 @@ export default async (req, context) => {
       ${cat ? `<a href="${['world','india','business','technology','science','environment','sports','entertainment','health'].includes(cat.slug) ? '/' + esc(cat.slug) : '/category/' + esc(cat.slug)}"><span class="chip" style="background:${esc(cat.color || '#007bff')}">${esc(cat.name)}</span></a>` : ''}
       <h1>${esc(a.title)}</h1>
       ${a.excerpt ? `<p class="lede">${esc(a.excerpt)}</p>` : ''}
-      <div class="meta" style="flex-wrap:wrap"><button class="save-btn" id="saveBtn" data-id="${a.id}">☆ Save story</button><span>${esc(dateStr)}</span><span>${(a.view_count || 0) + 1} views</span>${a.source_name ? `<span>Source: ${esc(a.source_name)}</span>` : ''}</div>
+      <div class="meta" style="flex-wrap:wrap"><button class="save-btn" id="saveBtn" data-id="${a.id}">☆ Save story</button><span>${esc(dateStr)}</span><span>${(a.view_count || 0) + 1} views</span>${a.source_name ? `<span>Source: ${esc(a.source_name)}</span>` : `<span class="orig-badge">✍️ GlobalPulse Original</span><span>By GlobalPulse Desk</span>`}</div>
       ${a.cover_image ? `<figure class="cover"><img src="${esc(a.cover_image)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></figure>` : ''}
       <div class="ad-slot"><!-- AdSense in-article ad --></div>
       <div class="content">${a.content || ''}</div>
