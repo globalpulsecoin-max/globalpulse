@@ -13,7 +13,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createClient } from '@supabase/supabase-js';
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
-import { pickEdition, editionNo, clip, summaryOf, PAPER_SIZE } from '../public/assets/js/paper.js';
+import { pickEdition, loadEdition, editionNo, clip, summaryOf, PAPER_SIZE } from '../public/assets/js/paper.js';
 import { findPhoto } from './lib/ig-photo.mjs';
 import { getToken, publishCarousel } from './lib/instagram-api.mjs';
 
@@ -28,14 +28,15 @@ const today = new Date().toLocaleDateString('en-CA', { timeZone: IST });
 const { data: last } = SAMPLE ? { data: null } : await db.from('app_settings').select('value').eq('key', 'ig_newspaper_date').maybeSingle();
 if (!NP_FORCE && !DRY_RUN && last?.value === today) stop(`Today's newspaper (${today}) is already on Instagram.`);
 
-// Stories of the last 24 hours → today's edition
-const { data, error } = SAMPLE ? { data: SAMPLE.articles } : await db.from('articles')
-  .select('id,title,slug,excerpt,cover_image,source_url,source_name,published_at,view_count,is_featured,is_breaking,category:categories(name,slug)')
-  .in('status', ['published', 'scheduled']).gte('published_at', new Date(Date.now() - 864e5).toISOString())
-  .lte('published_at', new Date().toISOString()).order('published_at', { ascending: false }).limit(200);
-if (error) { console.error(error.message); process.exit(1); }
-if ((data || []).length < 8) stop(`Only ${(data || []).length} stories in the last 24 hours — no newspaper today.`);
-const ed = pickEdition(data, PAPER_SIZE);
+// Today's edition — the editors' version from Admin → Newspaper if saved, else picked automatically
+let ed, edited = false;
+if (SAMPLE) ed = pickEdition(SAMPLE.articles, PAPER_SIZE);
+else {
+  const r = await loadEdition(db, today).catch(e => { console.error(e.message); process.exit(1); });
+  ed = r.items; edited = r.edited;
+}
+if (ed.length < 8) stop(`Only ${ed.length} stories for today — no newspaper today.`);
+console.log(`${edited ? 'Edited' : 'Automatic'} edition: ${ed.length} stories.`);
 const [lead, ...rest] = ed;
 
 // Fonts — one family name per weight (Skia otherwise picks the wrong weight)
