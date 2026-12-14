@@ -1,6 +1,9 @@
 // POST /api/instagram-publish   (admins only) — the "Post to Instagram" button in Admin → Instagram.
 // The two slides (Brief + In detail) are drawn in the browser and uploaded to your Supabase storage,
 // then published here as one carousel post, in short steps so no call hits Netlify's time limit:
+//   { step: 'queue',   image_urls, caption, article_id, request_id } → starts the GitHub workflow that posts
+//                      (Instagram can be slower than a website request may wait) → { queued: true }
+//   { step: 'status',  request_id }  → { done: false } or { done: true, ok, permalink | error }
 //   { step: 'item',    image_url }   (one slide per call — the admin page calls it for each slide) → { id }
 //   { step: 'items',   image_urls: [brief, detail] }                       → { children }
 //   { step: 'publish', children, caption, article_id, carousel? }          → { wait: true, carousel } … then { ok, permalink }
@@ -20,6 +23,29 @@ export default async (req) => {
   const body = await req.json().catch(() => ({}));
   const ownStorage = `${(process.env.SUPABASE_URL || '').replace(/\/$/, '')}/storage/v1/object/public/covers/`;
   try {
+    if (body.step === 'queue') {
+      const urls = (body.image_urls || []).slice(0, 10);
+      if (!urls.length || urls.some(u => !String(u).startsWith(ownStorage))) return json(400, { error: 'Images must be uploaded to GlobalPulse storage first' });
+      if (!String(body.caption || '').trim()) return json(400, { error: 'Caption is empty' });
+      const GH_TOKEN = process.env.GITHUB_TOKEN, GH_REPO = process.env.GITHUB_REPO;
+      if (!GH_TOKEN || !GH_REPO) return json(500, { error: 'GITHUB_TOKEN / GITHUB_REPO not set in Netlify environment variables' });
+      const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/instagram-post.yml/dispatches`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'GlobalPulse' },
+        body: JSON.stringify({ ref: process.env.GITHUB_BRANCH || 'main', inputs: {
+          image_urls: JSON.stringify(urls), caption: String(body.caption).slice(0, 2200),
+          article_id: String(body.article_id || ''), request_id: String(body.request_id || '').replace(/\W/g, '').slice(0, 40) } }),
+      });
+      if (r.status !== 204) return json(502, { error: `Could not start the Instagram post (GitHub ${r.status}: ${(await r.text()).slice(0, 200)})` });
+      return json(200, { queued: true });
+    }
+    if (body.step === 'status') {
+      const id = String(body.request_id || '').replace(/\W/g, '');
+      const rows = await sbService(`app_settings?key=eq.ig_req_${id}&select=value`);
+      if (!rows?.length) return json(200, { done: false });
+      return json(200, { done: true, ...JSON.parse(rows[0].value) });
+    }
+
     const token = await getToken();
     const markPosted = async () => { if (body.article_id) await sbService(`articles?id=eq.${Number(body.article_id)}`, { method: 'PATCH', body: { ig_posted_at: new Date().toISOString() } }); };
 
