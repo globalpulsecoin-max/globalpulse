@@ -61,15 +61,5 @@
     <div id="sections"></div>
   </main>
   <script type="module" src="/assets/js/home.js"></script>
-  <script>
-    // Older saved copies of the menu script don't have the Newspaper link — add it if missing.
-    (function addNpLink(n) {
-      var nav = document.getElementById('nav');
-      if (!nav) { if (n < 40) setTimeout(function () { addNpLink(n + 1); }, 250); return; }
-      if (nav.querySelector('a[href="/newspaper"]')) return;
-      var a = document.createElement('a'); a.href = '/newspaper'; a.textContent = '📰 Newspaper';
-      var home = nav.querySelector('a[href="/"]'); home ? home.after(a) : nav.prepend(a);
-    })(0);
-  </script>
 </body>
 </html>
