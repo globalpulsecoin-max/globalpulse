@@ -1,1 +1,3 @@
-Playfair Display and Inter — from Google Fonts, licensed under the SIL Open Font License 1.1 (https://openfontlicense.org). Used to draw Instagram post images.
+Playfair Display, Inter, Anton and Bebas Neue — from Google Fonts, licensed under the SIL Open Font License 1.1 (https://openfontlicense.org). Used to draw Instagram post images.
+
+PlayfairDisplay_900Black.ttf and SourceSerif4_*.ttf (Source Serif 4, Adobe) — SIL Open Font License 1.1, from the @fontsource packages (Google Fonts).
