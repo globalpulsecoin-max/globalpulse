@@ -59,7 +59,7 @@ function shell() {
     <div class="tabs">
       <button data-t="dash">Dashboard</button><button data-t="list">Articles</button>
       <button data-t="new">+ New article</button><button data-t="write">✨ Write with Claude</button><button data-t="cats">Categories</button>
-      <button data-t="paper">Newspaper</button><button data-t="comments">Comments</button><button data-t="insta">Instagram</button><button data-t="subs">Subscribers</button>
+      <button data-t="paper">Newspaper</button><button data-t="comments">Comments</button><button data-t="insta">Instagram</button><button data-t="reels">🎬 Reels</button><button data-t="subs">Subscribers</button>
     </div>
     <div class="who"><span>${esc(user.email)}</span><button class="btn ghost sm" id="out" style="color:#fff;border-color:#3b5b8a">Sign out</button></div>
   </div></div>
@@ -72,7 +72,7 @@ function go(t, arg) {
   tab = t;
   const v = $('#view'); v.onclick = null; v.onchange = null; // drop handlers from the previous tab
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t || (t === 'edit' && b.dataset.t === 'new')));
-  ({ dash, list, new: () => editor(), edit: () => editor(arg), cats: catsView, comments: commentsView, subs: subsView, insta: () => instaView(arg), paper: () => paperView(arg), write: writeView })[t]();
+  ({ dash, list, new: () => editor(), edit: () => editor(arg), cats: catsView, comments: commentsView, subs: subsView, insta: () => instaView(arg), paper: () => paperView(arg), write: writeView, reels: reelsView })[t]();
 }
 
 // ── dashboard ───────────────────────────────────────────────
@@ -566,4 +566,60 @@ async function writeView() {
     } catch (e) { msg.textContent = ''; toast('Write with Claude: ' + e.message, true); }
     b.disabled = false; b.textContent = '✨ Write';
   };
+}
+
+// ── 🎬 Reels ───────────────────────────────────────────────
+// The daily "Top 5 News Today" Reel (GitHub workflow reel.yml, about 1 PM). Make a preview or post one now.
+async function reelsView() {
+  const v = $('#view');
+  const call = async body => {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch('/api/reel', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
+    const t = await r.text(); let j; try { j = JSON.parse(t); } catch { throw new Error(`Server error ${r.status}`); }
+    if (!r.ok) throw new Error(j.error || r.status); return j;
+  };
+  v.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <h2 style="margin-bottom:6px">🎬 Instagram Reels</h2>
+      <p class="muted">A 37-second <b>"Top 5 News Today"</b> video (today's 5 biggest stories with photos, headlines and music) is made and
+      posted to @globalpulse.in_ automatically <b>every day at about 1:07 PM</b>. You can also make one yourself:</p>
+      <div class="row" style="gap:10px;margin-top:12px;flex-wrap:wrap">
+        <button class="btn ghost" id="rvPrev">👁 Make preview (not posted)</button>
+        <button class="btn" id="rvPost">📤 Post a Reel now</button>
+      </div>
+      <p class="muted" id="rvMsg" style="margin-top:12px"></p>
+      <div id="rvVideo" style="margin-top:12px"></div>
+    </div>
+    <div class="panel"><h3 style="margin-bottom:10px">Recent Reels</h3><div id="rvHist" class="muted">Loading…</div></div>
+  </div>`;
+  const showHist = async () => {
+    try {
+      const { items, lastPosted } = await call({ step: 'history' });
+      $('#rvHist').innerHTML = (lastPosted ? `<p style="margin-bottom:8px">Last posted: <b>${esc(lastPosted)}</b></p>` : '') + (items.length ? `<table>${items.map(x => `<tr><td>${esc(x.date)}</td>
+        <td>${esc((x.titles || [])[0] || '')}${x.titles?.length > 1 ? ` <span class="muted">+${x.titles.length - 1} more</span>` : ''}</td>
+        <td style="text-align:right;white-space:nowrap"><a href="${esc(x.url)}" target="_blank">Video</a>${x.permalink ? ` · <a href="${esc(x.permalink)}" target="_blank">Instagram ↗</a>` : ''}</td></tr>`).join('')}</table>` : 'No Reels posted yet.');
+    } catch (e) { $('#rvHist').textContent = e.message; }
+  };
+  showHist();
+  const run = async preview => {
+    if (!preview && !confirm('Make today\'s Top 5 Reel and post it to Instagram @globalpulse.in_ now?')) return;
+    const btns = [$('#rvPrev'), $('#rvPost')]; btns.forEach(b => b.disabled = true);
+    const msg = $('#rvMsg'); $('#rvVideo').innerHTML = '';
+    const request_id = `r${Date.now()}`;
+    try {
+      await call({ step: 'queue', preview, request_id });
+      for (let i = 0; i < 120; i++) {
+        await new Promise(r => setTimeout(r, 6000));
+        const s = await call({ step: 'status', request_id }).catch(() => ({ done: false }));
+        if (!s.done) { msg.textContent = `${s.step || 'Working…'} (${(Math.round((i + 1) * 6 / 6) / 10).toFixed(1)} min)`; continue; }
+        if (!s.ok) throw new Error(s.error || 'Failed');
+        msg.innerHTML = s.permalink ? `✓ Posted! <a href="${esc(s.permalink)}" target="_blank">Open on Instagram ↗</a>` : `✓ ${esc(s.message || 'Done')}`;
+        if (s.url) $('#rvVideo').innerHTML = `<video src="${esc(s.url)}" controls playsinline style="width:100%;max-width:300px;border-radius:12px;background:#000"></video>`;
+        toast(s.permalink ? 'Reel posted' : 'Preview ready'); showHist(); break;
+      }
+    } catch (e) { msg.textContent = ''; toast('Reel: ' + e.message, true); }
+    btns.forEach(b => b.disabled = false);
+  };
+  $('#rvPrev').onclick = () => run(true);
+  $('#rvPost').onclick = () => run(false);
 }
