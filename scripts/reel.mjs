@@ -219,7 +219,7 @@ if (VOICE && VOICE !== 'off') {
   const numWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   const lead = HEADING === 'NEWS TODAY' ? `Here are today's top ${numWords[N]} news stories, from Global Pulse.` : `Global Pulse. Top ${numWords[N]}: ${HEADING.toLowerCase()}.`;
   const job = { voice: VOICE, speed: 1.15, segments: [{ text: lead, min: 2.6, lead: 0.4 },
-    ...stories.slice(0, N).map((s, i) => ({ text: `Number ${numWords[i + 1]}. ${s.title}. ${spoken(s.line)}`, min: 4.5, lead: 0.4 }))] };
+    ...stories.slice(0, N).map((s, i) => ({ text: `Number ${numWords[i + 1]}. ${s.title}.`, min: 5.2, lead: 0.4 }))] };
   const jf = path.join(work, 'tts.json'); fs.writeFileSync(jf, JSON.stringify(job));
   try {
     execFileSync('python3', [path.join(here, 'tts.py'), jf, work], { stdio: 'inherit' });
