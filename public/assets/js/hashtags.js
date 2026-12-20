@@ -33,9 +33,10 @@ const PLACES = [
   [/china|beijing/i, ['#china']], [/pakistan/i, ['#pakistan']], [/russia|ukraine/i, ['#russia', '#ukraine']],
   [/israel|gaza|iran/i, ['#middleeast']], [/\buk\b|britain|london/i, ['#uk']],
 ];
-const REACH = ['#news', '#latestnews', '#newsupdate', '#dailynews', '#trending', '#indianews', '#explore'];
+const REACH = ['#news', '#latestnews', '#newsupdate', '#newstoday', '#dailynews', '#indianews', '#headlines', '#currentaffairs',
+  '#trending', '#trendingnews', '#viral', '#explore', '#explorepage', '#instanews', '#newsoftheday', '#india', '#world'];
 
-export function hashtagsFor(a = {}, { extra = [], max = 15 } = {}) {
+export function hashtagsFor(a = {}, { extra = [], max = 20 } = {}) {   // Instagram allows up to 30
   const text = `${a.title || ''} ${a.excerpt || ''} ${a.location || ''}`;
   const cat = String(a.category?.slug || a.category?.name || '').toLowerCase().replace(/[^a-z]/g, '');
   const tags = ['#globalpulse', '#globalpulsenews'];
