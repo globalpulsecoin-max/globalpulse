@@ -186,16 +186,27 @@ const silent = path.join(work, 'silent.mp4');
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', silent]);
 const total = INTRO + STORY * N + OUTRO;
 const out = REEL_OUT || path.join(work, `globalpulse-reel-${today}.mp4`);
-if (REEL_MUSIC === '0') fs.copyFileSync(silent, out);
+const body = path.join(work, 'body.mp4');
+if (REEL_MUSIC === '0') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-f', 'lavfi', '-i', `anullsrc=r=44100:cl=mono:d=${total}`, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-ac', '1', '-shortest', body]);
 else {
   // soft generated music bed: a slow pad chord that changes every 4 s plus a light "news clock" tick
   const pad = "0.05*(sin(2*PI*if(lt(mod(t,8),4),110,98)*t)+0.8*sin(2*PI*if(lt(mod(t,8),4),164.81,146.83)*t)+0.7*sin(2*PI*if(lt(mod(t,8),4),220,196)*t))*(0.75+0.25*sin(2*PI*0.5*t))";
   const tick = "0.18*sin(2*PI*1800*t)*exp(-60*mod(t,0.5))+0.25*sin(2*PI*58*t)*exp(-14*mod(t,1))";
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-f', 'lavfi', '-i', `aevalsrc='${pad}+${tick}':s=44100:d=${total}`,
     '-filter_complex', `[1:a]lowpass=f=5000,afade=t=in:d=1,afade=t=out:st=${total - 1.5}:d=1.5,volume=0.9[a]`,
-    '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-shortest', '-movflags', '+faststart', out]);
+    '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-ac', '1', '-shortest', body]);
 }
-console.log(`Video: ${out} (${total.toFixed(1)} s)`);
+// open with the animated GlobalPulse logo (first 4.3 s of scripts/assets/logo-intro.mp4, with its sound)
+const LOGO = path.join(here, 'assets', 'logo-intro.mp4'), LOGO_LEN = 4.3;
+if (fs.existsSync(LOGO) && process.env.REEL_LOGO !== '0') {
+  const lg = path.join(work, 'logo.mp4');
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', LOGO, '-t', String(LOGO_LEN),
+    '-vf', `fps=${FPS},scale=${W}:${H},format=yuv420p,fade=t=out:st=${LOGO_LEN - 0.3}:d=0.3`,
+    '-af', `aresample=44100,afade=t=out:st=${LOGO_LEN - 0.4}:d=0.4`, '-ac', '1', ...ENC, '-c:a', 'aac', '-b:a', '128k', lg]);
+  const l2 = path.join(work, 'list2.txt'); fs.writeFileSync(l2, `file '${lg}'\nfile '${body}'`);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', l2, '-c', 'copy', '-movflags', '+faststart', out]);
+} else execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', body, '-c', 'copy', '-movflags', '+faststart', out]);
+console.log(`Video: ${out}`);
 if (REEL_LOCAL) process.exit(0);
 
 // ── upload, then post (or keep as a preview) ────────────────
