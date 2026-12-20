@@ -3,10 +3,9 @@ name: Daily news Reel
 # "Top 5 News Today" — a ~37 second vertical video posted as an Instagram Reel every afternoon.
 # Run it by hand with "preview only" ticked to get a video link without posting.
 on:
-  # Daily schedule is switched off until the sample is approved. To switch on, add:
-  #   schedule:
-  #     - cron: '37 7 * * *'      # 13:07 India time every day
-  workflow_dispatch:
+  schedule:
+    - cron: '37 7 * * *'      # 13:07 India time every day (GitHub may start it a few minutes late)
+  workflow_dispatch:           # also started from Admin → Reels
     inputs:
       preview:
         description: 'Preview only (make the video, do not post)'
@@ -16,6 +15,10 @@ on:
         description: 'Post again even if today''s Reel was already posted'
         type: boolean
         default: false
+      request_id:
+        description: 'Lets the admin page see the result'
+        required: false
+        default: ''
 
 concurrency:
   group: reel
@@ -47,3 +50,4 @@ jobs:
           REEL_MUSIC: ${{ vars.REEL_MUSIC || '1' }}
           REEL_DRY_RUN: ${{ inputs.preview && '1' || '' }}
           REEL_FORCE: ${{ inputs.force && '1' || '' }}
+          REQUEST_ID: ${{ inputs.request_id }}
