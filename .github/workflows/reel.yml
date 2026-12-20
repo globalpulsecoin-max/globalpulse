@@ -19,6 +19,14 @@ on:
         description: 'Lets the admin page see the result'
         required: false
         default: ''
+      stories:
+        description: 'Manual Reel: JSON list of chosen stories (from Admin → Reels)'
+        required: false
+        default: ''
+      heading:
+        description: 'Manual Reel: opening title (e.g. NEWS TODAY)'
+        required: false
+        default: ''
 
 concurrency:
   group: reel
@@ -51,3 +59,5 @@ jobs:
           REEL_DRY_RUN: ${{ inputs.preview && '1' || '' }}
           REEL_FORCE: ${{ inputs.force && '1' || '' }}
           REQUEST_ID: ${{ inputs.request_id }}
+          REEL_STORIES: ${{ inputs.stories }}
+          REEL_HEADING: ${{ inputs.heading }}
