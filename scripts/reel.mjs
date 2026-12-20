@@ -214,10 +214,12 @@ SDUR = stories.slice(0, N).map(() => STORY);
 let voiceWav = null;
 if (VOICE && VOICE !== 'off') {
   if (!REEL_LOCAL) await step('Recording the AI voice…');
+  // keep each story short when read aloud: the first sentence of the summary, at most ~18 words
+  const spoken = t => { const f = String(t || '').split(/(?<=[.!?])\s+/)[0].split(/\s+/); return f.length > 18 ? f.slice(0, 18).join(' ').replace(/[,;:]$/, '') + '.' : f.join(' '); };
   const numWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   const lead = HEADING === 'NEWS TODAY' ? `Here are today's top ${numWords[N]} news stories, from Global Pulse.` : `Global Pulse. Top ${numWords[N]}: ${HEADING.toLowerCase()}.`;
-  const job = { voice: VOICE, speed: 1.1, segments: [{ text: lead, min: 2.6, lead: 0.4 },
-    ...stories.slice(0, N).map((s, i) => ({ text: `Number ${numWords[i + 1]}. ${s.title}. ${s.line}`, min: 4.5, lead: 0.45 }))] };
+  const job = { voice: VOICE, speed: 1.15, segments: [{ text: lead, min: 2.6, lead: 0.4 },
+    ...stories.slice(0, N).map((s, i) => ({ text: `Number ${numWords[i + 1]}. ${s.title}. ${spoken(s.line)}`, min: 4.5, lead: 0.4 }))] };
   const jf = path.join(work, 'tts.json'); fs.writeFileSync(jf, JSON.stringify(job));
   try {
     execFileSync('python3', [path.join(here, 'tts.py'), jf, work], { stdio: 'inherit' });
