@@ -203,7 +203,7 @@ else {
     '-filter_complex', `[1:a]highpass=f=30,lowpass=f=8000,acompressor=threshold=0.25:ratio=3,afade=t=in:d=0.3,afade=t=out:st=${total - 1}:d=1,volume=0.8[a]`,
     '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-ac', '1', '-shortest', body]);
 }
-// open with the animated GlobalPulse logo, and close with its ending (wordmark, ribbon, website)
+// close with the animated GlobalPulse logo ending (wordmark, ribbon, website)
 if (useLogo) {
   const clip = (name, from, len) => {
     const f = path.join(work, name);
@@ -212,8 +212,8 @@ if (useLogo) {
       '-af', `aresample=44100${from === 0 ? `,afade=t=out:st=${len - 0.4}:d=0.4` : ',afade=t=in:d=0.2'}`, '-ac', '1', ...ENC, '-c:a', 'aac', '-b:a', '128k', f]);
     return f;
   };
-  const head = clip('logo-in.mp4', 0, 4.3), tail = clip('logo-out.mp4', 1.9, 4.6);
-  const l2 = path.join(work, 'list2.txt'); fs.writeFileSync(l2, [head, body, tail].map(f => `file '${f}'`).join('\n'));
+  const tail = clip('logo-out.mp4', 1.9, 4.6);   // logo only at the end (no logo intro)
+  const l2 = path.join(work, 'list2.txt'); fs.writeFileSync(l2, [body, tail].map(f => `file '${f}'`).join('\n'));
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', l2, '-c', 'copy', '-movflags', '+faststart', out]);
 } else execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', body, '-c', 'copy', '-movflags', '+faststart', out]);
 console.log(`Video: ${out}`);
