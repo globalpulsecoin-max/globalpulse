@@ -180,30 +180,40 @@ function renderScene(name, dur, draw) {
 if (!REEL_LOCAL) await step('Making the video…'); else console.log('Rendering…');
 const parts = [await renderScene('s0', INTRO, intro)];
 for (const [i, s] of stories.slice(0, N).entries()) parts.push(await renderScene(`s${i + 1}`, STORY, (ctx, t) => story(ctx, t, s, i)));
-parts.push(await renderScene('s9', OUTRO, outro));
+const LOGO = path.join(here, 'assets', 'logo-intro.mp4'), useLogo = fs.existsSync(LOGO) && process.env.REEL_LOGO !== '0';
+if (!useLogo) parts.push(await renderScene('s9', OUTRO, outro));
 const list = path.join(work, 'list.txt'); fs.writeFileSync(list, parts.map(p => `file '${p}'`).join('\n'));
 const silent = path.join(work, 'silent.mp4');
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', silent]);
-const total = INTRO + STORY * N + OUTRO;
+const total = INTRO + STORY * N + (useLogo ? 0 : OUTRO);
 const out = REEL_OUT || path.join(work, `globalpulse-reel-${today}.mp4`);
 const body = path.join(work, 'body.mp4');
 if (REEL_MUSIC === '0') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-f', 'lavfi', '-i', `anullsrc=r=44100:cl=mono:d=${total}`, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-ac', '1', '-shortest', body]);
 else {
-  // soft generated music bed: a slow pad chord that changes every 4 s plus a light "news clock" tick
-  const pad = "0.05*(sin(2*PI*if(lt(mod(t,8),4),110,98)*t)+0.8*sin(2*PI*if(lt(mod(t,8),4),164.81,146.83)*t)+0.7*sin(2*PI*if(lt(mod(t,8),4),220,196)*t))*(0.75+0.25*sin(2*PI*0.5*t))";
-  const tick = "0.18*sin(2*PI*1800*t)*exp(-60*mod(t,0.5))+0.25*sin(2*PI*58*t)*exp(-14*mod(t,1))";
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-f', 'lavfi', '-i', `aevalsrc='${pad}+${tick}':s=44100:d=${total}`,
-    '-filter_complex', `[1:a]lowpass=f=5000,afade=t=in:d=1,afade=t=out:st=${total - 1.5}:d=1.5,volume=0.9[a]`,
+  // "breaking news" music: 128 BPM kick, ticking clock, pulsing bass, tense minor stabs, an impact hit on every story
+  const b = 60 / 128, bar = 8 * b;
+  const root = `if(lt(mod(t,${bar}),${2 * b}),55,if(lt(mod(t,${bar}),${4 * b}),43.65,if(lt(mod(t,${bar}),${6 * b}),49,41.2)))`;
+  const kick = `0.55*sin(2*PI*52*mod(t,${b}))*exp(-9*mod(t,${b}))`;
+  const tick = `0.07*(random(0)-0.5)*exp(-90*mod(t,${b / 4}))+0.05*sin(2*PI*2400*t)*exp(-120*mod(t,${b}))`;
+  const bass = `0.16*(sin(2*PI*${root}*t)+0.5*sin(4*PI*${root}*t)+0.33*sin(6*PI*${root}*t))*exp(-5*mod(t,${b / 2}))`;
+  const stab = `0.07*(sin(8*PI*${root}*t)+sin(8*PI*${root}*1.1892*t)+sin(8*PI*${root}*1.4983*t))*exp(-4*mod(t,${2 * b}))`;
+  const hit = `gte(t,${INTRO})*(0.5*sin(2*PI*42*t)*exp(-4*mod(t-${INTRO},${STORY}))+0.25*(random(1)-0.5)*exp(-12*mod(t-${INTRO},${STORY})))`;
+  const rise = `0.04*sin(2*PI*(300+500*t/${INTRO})*t)*lt(t,${INTRO})*t/${INTRO}`;
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-f', 'lavfi', '-i', `aevalsrc='${kick}+${tick}+${bass}+${stab}+${hit}+${rise}':s=44100:d=${total}`,
+    '-filter_complex', `[1:a]highpass=f=30,lowpass=f=8000,acompressor=threshold=0.25:ratio=3,afade=t=in:d=0.3,afade=t=out:st=${total - 1}:d=1,volume=0.8[a]`,
     '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-ac', '1', '-shortest', body]);
 }
-// open with the animated GlobalPulse logo (first 4.3 s of scripts/assets/logo-intro.mp4, with its sound)
-const LOGO = path.join(here, 'assets', 'logo-intro.mp4'), LOGO_LEN = 4.3;
-if (fs.existsSync(LOGO) && process.env.REEL_LOGO !== '0') {
-  const lg = path.join(work, 'logo.mp4');
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', LOGO, '-t', String(LOGO_LEN),
-    '-vf', `fps=${FPS},scale=${W}:${H},format=yuv420p,fade=t=out:st=${LOGO_LEN - 0.3}:d=0.3`,
-    '-af', `aresample=44100,afade=t=out:st=${LOGO_LEN - 0.4}:d=0.4`, '-ac', '1', ...ENC, '-c:a', 'aac', '-b:a', '128k', lg]);
-  const l2 = path.join(work, 'list2.txt'); fs.writeFileSync(l2, `file '${lg}'\nfile '${body}'`);
+// open with the animated GlobalPulse logo, and close with its ending (wordmark, ribbon, website)
+if (useLogo) {
+  const clip = (name, from, len) => {
+    const f = path.join(work, name);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(from), '-i', LOGO, '-t', String(len),
+      '-vf', `fps=${FPS},scale=${W}:${H},format=yuv420p${from === 0 ? `,fade=t=out:st=${len - 0.3}:d=0.3` : ',fade=t=in:d=0.25'}`,
+      '-af', `aresample=44100${from === 0 ? `,afade=t=out:st=${len - 0.4}:d=0.4` : ',afade=t=in:d=0.2'}`, '-ac', '1', ...ENC, '-c:a', 'aac', '-b:a', '128k', f]);
+    return f;
+  };
+  const head = clip('logo-in.mp4', 0, 4.3), tail = clip('logo-out.mp4', 1.9, 4.6);
+  const l2 = path.join(work, 'list2.txt'); fs.writeFileSync(l2, [head, body, tail].map(f => `file '${f}'`).join('\n'));
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', l2, '-c', 'copy', '-movflags', '+faststart', out]);
 } else execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', body, '-c', 'copy', '-movflags', '+faststart', out]);
 console.log(`Video: ${out}`);
@@ -226,7 +236,7 @@ const caption = [
   ...stories.map((s, i) => `${i + 1}. ${s.title}`), '',
   '🔔 Follow @globalpulse.in_ for daily news in 30 seconds',
   '🔗 Full stories: link in bio · globalpulse.co.in', '',
-  hashtagsFor({ title: stories.map(s => s.rawTitle || s.title).join(' ') }, { extra: ['#reels', '#newsreels', '#top5news', '#todaysnews', '#instanews'], max: 25 }),
+  hashtagsFor({ title: stories.map(s => s.rawTitle || s.title).join(' ') }, { extra: ['#reels', '#reelsinstagram', '#reelsindia', '#newsreels', '#trendingreels', '#top5news', '#todaysnews', '#instanews', '#explorepage'], max: 30 }),
 ].join('\n').slice(0, 2200);
 await step('Posting to Instagram (Instagram processes the video, 1–3 min)…');
 const res = await publishReel({ token: await getToken(), videoUrl: url, caption });

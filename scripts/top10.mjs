@@ -93,7 +93,7 @@ const caption = [
   '🔔 Follow @globalpulse.in_ for your daily Top 10.',
   '🔗 Full stories: link in bio · globalpulse.co.in',
   '',
-  hashtagsFor({ title: picked.map(p => p.a.title).join(' ') }, { extra: ['#top10', '#top10news', '#todaysnews', '#newsoftheday', '#headlines'], max: 25 }),
+  hashtagsFor({ title: picked.map(p => p.a.title).join(' ') }, { extra: ['#top10', '#top10news', '#todaysnews', '#newsoftheday', '#headlines', '#carousel', '#savethis'], max: 30 }),
 ].join('\n').slice(0, 2200);
 
 if (DRY_RUN) {
