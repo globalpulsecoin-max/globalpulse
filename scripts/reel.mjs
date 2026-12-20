@@ -13,7 +13,13 @@ import { fileURLToPath } from 'url';
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, IG_ACCESS_TOKEN, REEL_DRY_RUN = '', REEL_FORCE = '', REEL_LOCAL = '', REEL_MUSIC = '1', REEL_OUT = '', REQUEST_ID = '' } = process.env;
-const W = 1080, H = 1920, FPS = 30, N = 5;
+const W = 1080, H = 1920, FPS = 30;
+// Manual Reels (Admin → Reels → "Make your own Reel"): REEL_STORIES = JSON [{id, title, line}] in order, REEL_HEADING = opening title
+let manual = []; try { manual = JSON.parse(process.env.REEL_STORIES || '[]'); } catch {}
+manual = Array.isArray(manual) ? manual.filter(x => x && x.id).slice(0, 8) : [];
+const IS_MANUAL = manual.length > 0;
+let N = IS_MANUAL ? manual.length : 5;
+const HEADING = String(process.env.REEL_HEADING || '').trim().toUpperCase().slice(0, 28) || 'NEWS TODAY';
 const NAVY = '#0b1f3a', RED = '#d62828', BLUE = '#1f6feb';
 const IST = 'Asia/Kolkata';
 let db;
@@ -43,6 +49,7 @@ let stories;
 if (REEL_LOCAL) {
   stories = JSON.parse(fs.readFileSync(REEL_LOCAL, 'utf8'));
   for (const s of stories) s.photo = await loadImage(fs.readFileSync(s.photoFile));
+  N = stories.length;
 } else {
   const { createClient } = await import('@supabase/supabase-js');
   const { pickEdition, PAPER_FIELDS } = await import('../public/assets/js/paper.js');
@@ -51,7 +58,22 @@ if (REEL_LOCAL) {
   db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   const { data: last } = await db.from('app_settings').select('value').eq('key', 'ig_reel_date').maybeSingle();
   await step('Picking today\'s top stories…');
-  if (!REEL_FORCE && !REEL_DRY_RUN && last?.value === today) stop(`Today's Reel (${today}) is already on Instagram.`);
+  if (!IS_MANUAL && !REEL_FORCE && !REEL_DRY_RUN && last?.value === today) stop(`Today's Reel (${today}) is already on Instagram.`);
+  if (IS_MANUAL) {
+    // the editor's own picks, in their order, with their own headline and line
+    const { data: rows, error } = await db.from('articles').select(PAPER_FIELDS.replace('category:categories(name,slug)', 'category:categories(name,slug,color)') + ',content').in('id', manual.map(m => Number(m.id)));
+    if (error) stop('DB: ' + error.message);
+    const byId = new Map((rows || []).map(r => [Number(r.id), r]));
+    stories = [];
+    for (const m of manual) {
+      const a = byId.get(Number(m.id)); if (!a) continue;
+      const pic = await findPhoto(a).catch(() => null);
+      if (!pic) stop(`No usable photo for "${a.title.slice(0, 60)}" — pick another story or add a photo to it.`);
+      stories.push({ title: String(m.title || a.title).trim(), line: String(m.line || a.excerpt || '').trim(), category: a.category?.name || 'News', color: a.category?.color || BLUE, photo: pic.photo, rawTitle: a.title });
+    }
+    N = stories.length;
+    if (N < 2) stop('Pick at least 2 stories.');
+  } else {
   const since = new Date(Date.now() - 864e5).toISOString();
   const { data: pool, error } = await db.from('articles').select(PAPER_FIELDS.replace('category:categories(name,slug)', 'category:categories(name,slug,color)') + ',content')
     .eq('status', 'published').gte('published_at', since).order('published_at', { ascending: false }).limit(250);
@@ -65,6 +87,7 @@ if (REEL_LOCAL) {
     stories.push({ title: c?.headline || a.title, line: c?.brief || a.excerpt || '', category: a.category?.name || 'News', color: a.category?.color || BLUE, photo: pic.photo, rawTitle: a.title });
   }
   if (stories.length < N) stop(`Only ${stories.length} stories with photos — no Reel today.`);
+  }
 }
 
 // ── drawing helpers ─────────────────────────────────────────
@@ -99,11 +122,12 @@ function intro(ctx, t) {
   ctx.globalAlpha = ease(t / 0.4); drawLogo(ctx, (W - 420) / 2, 360, 96); ctx.globalAlpha = 1;
   const s = 0.6 + 0.4 * ease((t - 0.15) / 0.5);
   ctx.save(); ctx.translate(W / 2, 960); ctx.scale(s, s); ctx.globalAlpha = clamp((t - 0.15) / 0.3);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '400 330px Anton'; ctx.fillText('TOP 5', 0, 0);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '400 330px Anton'; ctx.fillText(`TOP ${N}`, 0, 0);
   ctx.restore(); ctx.globalAlpha = 1;
   const a = ease((t - 0.6) / 0.4); ctx.globalAlpha = a; ctx.textAlign = 'center';
-  ctx.fillStyle = RED; const bw = 620; ctx.fillRect((W - bw) / 2, 1030 + (1 - a) * 30, bw, 110);
-  ctx.fillStyle = '#fff'; ctx.font = '400 84px Anton'; ctx.fillText('NEWS TODAY', W / 2, 1115 + (1 - a) * 30);
+  ctx.font = '400 84px Anton'; let hs = 84; while (ctx.measureText(HEADING).width > W - 200 && hs > 50) { hs -= 4; ctx.font = `400 ${hs}px Anton`; }
+  ctx.fillStyle = RED; const bw = Math.max(620, ctx.measureText(HEADING).width + 100); ctx.fillRect((W - bw) / 2, 1030 + (1 - a) * 30, bw, 110);
+  ctx.fillStyle = '#fff'; ctx.fillText(HEADING, W / 2, 1085 + hs * 0.36 + (1 - a) * 30);
   ctx.globalAlpha = ease((t - 0.9) / 0.4); ctx.fillStyle = '#cfe0ff'; ctx.font = '600 46px IN6'; ctx.fillText(shortDate, W / 2, 1250);
   ctx.globalAlpha = 1; ctx.textAlign = 'left';
   if (t > INTRO - 0.25) { ctx.fillStyle = `rgba(6,14,30,${clamp((t - (INTRO - 0.25)) / 0.25)})`; ctx.fillRect(0, 0, W, H); }
@@ -232,7 +256,7 @@ const { hashtagsFor } = await import('../public/assets/js/hashtags.js');
 const { getToken, publishReel } = await import('./lib/instagram-api.mjs');
 const longDate = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: IST });
 const caption = [
-  `⚡ TOP 5 NEWS TODAY — ${longDate}`, '',
+  `⚡ TOP ${N} ${HEADING} — ${longDate}`, '',
   ...stories.map((s, i) => `${i + 1}. ${s.title}`), '',
   '🔔 Follow @globalpulse.in_ for daily news in 30 seconds',
   '🔗 Full stories: link in bio · globalpulse.co.in', '',
@@ -240,7 +264,7 @@ const caption = [
 ].join('\n').slice(0, 2200);
 await step('Posting to Instagram (Instagram processes the video, 1–3 min)…');
 const res = await publishReel({ token: await getToken(), videoUrl: url, caption });
-await db.from('app_settings').upsert({ key: 'ig_reel_date', value: today, updated_at: new Date().toISOString() });
+if (!IS_MANUAL) await db.from('app_settings').upsert({ key: 'ig_reel_date', value: today, updated_at: new Date().toISOString() });   // a manual Reel doesn't stop the daily one
 const { data: h } = await db.from('app_settings').select('value').eq('key', 'reel_history').maybeSingle();
 let hist = []; try { hist = JSON.parse(h?.value || '[]'); } catch {}
 await setting('reel_history', [{ date: today, url, permalink: res.permalink || '', titles: stories.map(s => s.title) }, ...hist].slice(0, 14));
