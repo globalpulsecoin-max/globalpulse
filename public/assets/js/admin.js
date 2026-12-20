@@ -116,7 +116,9 @@ async function dash() {
 }
 
 // ── article list ────────────────────────────────────────────
-const LS = { page: 0, q: '', status: '', cat: '' };
+const LS = { page: 0, q: '', status: '', cat: '', day: '' };
+const istRange = d => [new Date(`${d}T00:00:00+05:30`).toISOString(), new Date(`${d}T23:59:59.999+05:30`).toISOString()];
+const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 async function list() {
   const v = $('#view');
   v.innerHTML = `<div class="panel">
@@ -124,19 +126,28 @@ async function list() {
       <input type="text" id="fq" placeholder="Search titles…" value="${esc(LS.q)}" style="max-width:320px">
       <select id="fs" style="max-width:160px"><option value="">All statuses</option>${['published', 'draft', 'scheduled'].map(s => `<option ${LS.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
       <select id="fc" style="max-width:180px"><option value="">All categories</option>${cats.map(c => `<option value="${c.id}" ${String(LS.cat) === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
-      <button class="btn" id="fgo">Filter</button>
+      <input type="date" id="fd" value="${esc(LS.day)}" max="${istToday()}" title="Published on this day" style="max-width:170px">
+      <button class="btn" id="fgo">Filter</button>${LS.day ? ' <button class="btn ghost sm" id="fdx">✕ All dates</button>' : ''}
     </div>
     <div id="tbl"><p class="muted">Loading…</p></div>
     <div class="row" style="justify-content:center;margin-top:16px" id="pg"></div></div>`;
-  $('#fgo').onclick = () => { LS.q = $('#fq').value.trim(); LS.status = $('#fs').value; LS.cat = $('#fc').value; LS.page = 0; list(); };
-  $('#fq').onkeydown = e => e.key === 'Enter' && $('#fgo').click();
+  $('#fgo').onclick = () => { LS.q = $('#fq').value.trim(); LS.status = $('#fs').value; LS.cat = $('#fc').value; LS.day = $('#fd').value; LS.page = 0; list(); };
+  $('#fd').onchange = () => $('#fgo').click();
+  $('#fdx') && ($('#fdx').onclick = () => { LS.day = ''; list(); });
+  // (an onkeydown that returns false blocks typing — so no return value here)
+  $('#fq').onkeydown = e => { if (e.key === 'Enter') $('#fgo').click(); };
+  let fqT; $('#fq').oninput = () => { clearTimeout(fqT); fqT = setTimeout(() => { LS.q = $('#fq').value.trim(); LS.page = 0; listRows(); }, 400); };
 
+  listRows();
+}
+async function listRows() {
   const PER = 25;
   let q = sb.from('articles').select('id,title,slug,status,is_featured,is_breaking,published_at,created_at,view_count,source_name,category:categories(name)', { count: 'exact' })
     .order('created_at', { ascending: false }).range(LS.page * PER, LS.page * PER + PER - 1);
   if (LS.q) q = q.ilike('title', `%${LS.q.replace(/[%,]/g, ' ')}%`);
   if (LS.status) q = q.eq('status', LS.status);
   if (LS.cat) q = q.eq('category_id', LS.cat);
+  if (LS.day) { const [a, b] = istRange(LS.day); q = q.gte('published_at', a).lte('published_at', b); }
   const { data, count, error } = await q;
   if (error) return toast(error.message, true);
 
@@ -153,8 +164,8 @@ async function list() {
     </tbody></table>`;
   const pages = Math.ceil(count / PER);
   $('#pg').innerHTML = `${LS.page > 0 ? '<button class="btn ghost sm" id="pp">← Prev</button>' : ''}<span class="muted">Page ${LS.page + 1} of ${Math.max(1, pages)} · ${count} articles</span>${LS.page + 1 < pages ? '<button class="btn ghost sm" id="np">Next →</button>' : ''}`;
-  $('#pp') && ($('#pp').onclick = () => { LS.page--; list(); });
-  $('#np') && ($('#np').onclick = () => { LS.page++; list(); });
+  $('#pp') && ($('#pp').onclick = () => { LS.page--; listRows(); });
+  $('#np') && ($('#np').onclick = () => { LS.page++; listRows(); });
 
   $('#tbl').onclick = async e => {
     const tr = e.target.closest('tr[data-id]'); if (!tr) return;
@@ -581,7 +592,7 @@ async function reelsView() {
   v.innerHTML = `<div class="grid2">
     <div class="panel">
       <h2 style="margin-bottom:6px">🎬 Instagram Reels</h2>
-      <p class="muted">A 37-second <b>"Top 5 News Today"</b> video (today's 5 biggest stories with photos, headlines and music) is made and
+      <p class="muted">A ~38-second <b>"Top 5 News Today"</b> video (today's 5 biggest stories with photos, headlines and music) is made and
       posted to @globalpulse.in_ automatically <b>every day at about 1:07 PM</b>. You can also make one yourself:</p>
       <div class="row" style="gap:10px;margin-top:12px;flex-wrap:wrap">
         <button class="btn ghost" id="rvPrev">👁 Make preview (not posted)</button>
@@ -591,6 +602,30 @@ async function reelsView() {
       <div id="rvVideo" style="margin-top:12px"></div>
     </div>
     <div class="panel"><h3 style="margin-bottom:10px">Recent Reels</h3><div id="rvHist" class="muted">Loading…</div></div>
+  </div>
+  <div class="panel" style="margin-top:20px">
+    <h2 style="margin-bottom:6px">✂️ Make your own Reel</h2>
+    <p class="muted">Pick 2–8 stories, put them in order, edit the words shown on each slide, then preview and post. (A manual Reel doesn't stop the daily 1 PM Reel.)</p>
+    <div class="grid2" style="margin-top:12px;align-items:start">
+      <div>
+        <label>Opening title <span class="muted">(shown under "TOP n")</span></label>
+        <input type="text" id="mrHead" maxlength="28" value="NEWS TODAY" placeholder="NEWS TODAY">
+        <label style="margin-top:12px">Your Reel <span class="muted" id="mrCount">(0 stories)</span></label>
+        <div id="mrSel" class="muted">No stories picked yet — tick stories on the right.</div>
+        <div class="row" style="gap:10px;margin-top:14px;flex-wrap:wrap">
+          <button class="btn ghost" id="mrPrev">👁 Preview my Reel</button>
+          <button class="btn" id="mrPost">📤 Post my Reel</button>
+        </div>
+        <p class="muted" id="mrMsg" style="margin-top:12px"></p>
+        <div id="mrVideo" style="margin-top:12px"></div>
+      </div>
+      <div>
+        <label>Pick stories <span class="muted">(with photos)</span></label>
+        <div class="row" style="gap:8px"><input type="date" id="mrDay" value="${istToday()}" max="${istToday()}" style="max-width:170px;margin:0">
+        <input type="text" id="mrQ" placeholder="Search headlines…" style="flex:1;margin:0"></div>
+        <div id="mrList" style="max-height:520px;overflow:auto;margin-top:8px"></div>
+      </div>
+    </div>
   </div>`;
   const showHist = async () => {
     try {
@@ -622,4 +657,75 @@ async function reelsView() {
   };
   $('#rvPrev').onclick = () => run(true);
   $('#rvPost').onclick = () => run(false);
+
+  // ── manual Reel builder ──
+  let pool = [];
+  const loadDay = async () => {
+    const [a, b] = istRange($('#mrDay').value || istToday());
+    $('#mrList').innerHTML = '<p class="muted">Loading…</p>';
+    const { data } = await sb.from('articles').select('id,title,excerpt,cover_image,published_at,category:categories(name)')
+      .eq('status', 'published').gte('published_at', a).lte('published_at', b).not('cover_image', 'is', null).order('published_at', { ascending: false }).limit(200);
+    pool = [...picked.map(p => p.a), ...(data || []).filter(x => !picked.some(p => p.id === x.id))];   // keep picks from other days visible
+    drawList();
+  };
+  const picked = [];
+  const short = t => String(t || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0].slice(0, 160);
+  const drawList = () => {
+    const q = $('#mrQ').value.trim().toLowerCase();
+    const rows = (pool || []).filter(a => !q || a.title.toLowerCase().includes(q)).slice(0, 80);
+    $('#mrList').innerHTML = rows.map(a => `<label style="display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid #1e2a44;margin:0;cursor:pointer">
+      <input type="checkbox" data-pick="${a.id}" ${picked.some(p => p.id === a.id) ? 'checked' : ''} style="width:auto">
+      <img src="${esc(a.cover_image)}" alt="" style="width:64px;height:40px;object-fit:cover;border-radius:4px;flex:none">
+      <span style="font-size:14px">${esc(a.title)} <span class="muted">· ${esc(a.category?.name || '')}</span></span></label>`).join('') || '<p class="muted">No stories found.</p>';
+  };
+  const drawSel = () => {
+    $('#mrCount').textContent = `(${picked.length} stor${picked.length === 1 ? 'y' : 'ies'}${picked.length > 8 ? ' — max 8' : ''})`;
+    $('#mrSel').innerHTML = picked.length ? picked.map((p, i) => `<div style="border:1px solid #1e2a44;border-radius:8px;padding:10px;margin-bottom:8px">
+      <div class="row" style="gap:6px;align-items:center"><b style="min-width:26px">#${i + 1}</b>
+        <input type="text" data-f="title" data-i="${i}" value="${esc(p.title)}" maxlength="160" style="flex:1;margin:0">
+        <button class="btn ghost sm" data-mv="-1" data-i="${i}" title="Move up">↑</button><button class="btn ghost sm" data-mv="1" data-i="${i}" title="Move down">↓</button><button class="btn ghost sm" data-rm="${i}" title="Remove">✕</button></div>
+      <input type="text" data-f="line" data-i="${i}" value="${esc(p.line)}" maxlength="220" placeholder="One-line summary" style="margin:6px 0 0">
+    </div>`).join('') : 'No stories picked yet — tick stories on the right.';
+  };
+  drawSel(); loadDay();
+  $('#mrDay').onchange = loadDay;
+  $('#mrQ').oninput = drawList;
+  $('#mrList').onchange = e => {
+    const id = Number(e.target.dataset.pick); if (!id) return;
+    if (e.target.checked) {
+      if (picked.length >= 8) { e.target.checked = false; return toast('A Reel can have up to 8 stories', true); }
+      const a = pool.find(x => x.id === id); picked.push({ id, title: a.title, line: short(a.excerpt), a });
+    } else picked.splice(picked.findIndex(p => p.id === id), 1);
+    drawSel();
+  };
+  $('#mrSel').oninput = e => { const i = e.target.dataset.i, f = e.target.dataset.f; if (f) picked[i][f] = e.target.value; };
+  $('#mrSel').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const i = Number(b.dataset.i ?? b.dataset.rm);
+    if (b.dataset.rm !== undefined) picked.splice(i, 1);
+    else { const j = i + Number(b.dataset.mv); if (j >= 0 && j < picked.length) [picked[i], picked[j]] = [picked[j], picked[i]]; }
+    drawSel(); drawList();
+  };
+  const runManual = async preview => {
+    if (picked.length < 2) return toast('Pick at least 2 stories', true);
+    if (!preview && !confirm(`Post your ${picked.length}-story Reel to Instagram @globalpulse.in_ now?`)) return;
+    const btns = [$('#mrPrev'), $('#mrPost')]; btns.forEach(b => b.disabled = true);
+    const msg = $('#mrMsg'); $('#mrVideo').innerHTML = '';
+    const request_id = `m${Date.now()}`;
+    try {
+      await call({ step: 'queue', preview, request_id, stories: picked.map(({ id, title, line }) => ({ id, title, line })), heading: $('#mrHead').value.trim() });
+      for (let i = 0; i < 120; i++) {
+        await new Promise(r => setTimeout(r, 6000));
+        const s = await call({ step: 'status', request_id }).catch(() => ({ done: false }));
+        if (!s.done) { msg.textContent = `${s.step || 'Working…'} (${((i + 1) / 10).toFixed(1)} min)`; continue; }
+        if (!s.ok) throw new Error(s.error || 'Failed');
+        msg.innerHTML = s.permalink ? `✓ Posted! <a href="${esc(s.permalink)}" target="_blank">Open on Instagram ↗</a>` : `✓ ${esc(s.message || 'Done')}`;
+        if (s.url) $('#mrVideo').innerHTML = `<video src="${esc(s.url)}" controls playsinline style="width:100%;max-width:300px;border-radius:12px;background:#000"></video>`;
+        toast(s.permalink ? 'Reel posted' : 'Preview ready'); showHist(); break;
+      }
+    } catch (e) { msg.textContent = ''; toast('Reel: ' + e.message, true); }
+    btns.forEach(b => b.disabled = false);
+  };
+  $('#mrPrev').onclick = () => runManual(true);
+  $('#mrPost').onclick = () => runManual(false);
 }
