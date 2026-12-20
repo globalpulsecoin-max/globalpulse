@@ -58,7 +58,7 @@ function shell() {
     <a href="/" target="_blank"><img src="/assets/img/logo-light.png" alt="GlobalPulse"></a>
     <div class="tabs">
       <button data-t="dash">Dashboard</button><button data-t="list">Articles</button>
-      <button data-t="new">+ New article</button><button data-t="cats">Categories</button>
+      <button data-t="new">+ New article</button><button data-t="write">✨ Write with Claude</button><button data-t="cats">Categories</button>
       <button data-t="paper">Newspaper</button><button data-t="comments">Comments</button><button data-t="insta">Instagram</button><button data-t="subs">Subscribers</button>
     </div>
     <div class="who"><span>${esc(user.email)}</span><button class="btn ghost sm" id="out" style="color:#fff;border-color:#3b5b8a">Sign out</button></div>
@@ -72,7 +72,7 @@ function go(t, arg) {
   tab = t;
   const v = $('#view'); v.onclick = null; v.onchange = null; // drop handlers from the previous tab
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t || (t === 'edit' && b.dataset.t === 'new')));
-  ({ dash, list, new: () => editor(), edit: () => editor(arg), cats: catsView, comments: commentsView, subs: subsView, insta: () => instaView(arg), paper: () => paperView(arg) })[t]();
+  ({ dash, list, new: () => editor(), edit: () => editor(arg), cats: catsView, comments: commentsView, subs: subsView, insta: () => instaView(arg), paper: () => paperView(arg), write: writeView })[t]();
 }
 
 // ── dashboard ───────────────────────────────────────────────
@@ -518,4 +518,52 @@ async function paperView(day) {
     };
   };
   render();
+}
+
+// ── ✨ Write with Claude ────────────────────────────────────
+// Claude researches the topic on the web (GitHub Actions, 1–4 min) and saves an Explainer as a DRAFT with a photo.
+async function writeView() {
+  const v = $('#view');
+  const { data: recent } = await sb.from('articles').select('id,title,status,created_at').eq('source_name', 'GlobalPulse Explainer').order('created_at', { ascending: false }).limit(8);
+  v.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <h2 style="margin-bottom:6px">✨ Write with Claude</h2>
+      <p class="muted">Claude researches the topic on the web, writes an explainer (650–950 words, key points, sources) and finds a cover photo online.
+      It is saved as a <b>draft</b>: read it, edit, then click Publish. Auto-publish keeps running every hour as normal.</p>
+      <label>Topic</label><input type="text" id="cwTopic" placeholder="e.g. How forest clearance works on PARIVESH, explained" maxlength="500">
+      <label>Your own notes <span class="muted">(optional — your first-hand knowledge makes it truly original)</span></label>
+      <textarea id="cwNotes" rows="6" placeholder="Points you know from experience, what readers usually get wrong, local details…"></textarea>
+      <button class="btn" id="cwGo" style="margin-top:10px">✨ Write</button>
+      <p class="muted" id="cwMsg" style="margin-top:12px"></p>
+    </div>
+    <div class="panel"><h3 style="margin-bottom:10px">Recent explainers</h3>
+      <table>${(recent || []).map(a => `<tr><td><a href="#" data-edit="${a.id}">${esc(a.title)}</a></td><td style="text-align:right"><span class="muted">${a.status}</span></td></tr>`).join('') || '<tr><td class="muted">None yet</td></tr>'}</table>
+    </div></div>`;
+  v.onclick = e => { const id = e.target.closest('[data-edit]')?.dataset.edit; if (id) { e.preventDefault(); go('edit', +id); } };
+  const call = async body => {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch('/api/claude-write', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
+    const t = await r.text(); let j; try { j = JSON.parse(t); } catch { throw new Error(`Server error ${r.status}`); }
+    if (!r.ok) throw new Error(j.error || r.status); return j;
+  };
+  $('#cwGo').onclick = async () => {
+    const b = $('#cwGo'), msg = $('#cwMsg'), topic = $('#cwTopic').value.trim();
+    if (topic.length < 5) return toast('Write a topic first', true);
+    b.disabled = true; b.textContent = 'Working…';
+    const request_id = `w${Date.now()}`;
+    try {
+      await call({ step: 'queue', topic, notes: $('#cwNotes').value, request_id });
+      for (let i = 0; i < 100; i++) {
+        await new Promise(r => setTimeout(r, 6000));
+        const s = await call({ step: 'status', request_id }).catch(() => ({ done: false }));
+        if (!s.done) { msg.textContent = `${s.step || 'Working…'} (${Math.round((i + 1) * 6 / 60 * 10) / 10} min)`; continue; }
+        if (!s.ok) throw new Error(s.error || 'Failed');
+        msg.innerHTML = `✓ Draft ready: <b>${esc(s.title)}</b>${s.cover ? '' : ' (no photo found — add one in the editor)'} <button class="btn sm" id="cwOpen">Open draft to review</button>`;
+        $('#cwOpen').onclick = () => go('edit', s.id); toast('Explainer draft ready');
+        b.disabled = false; b.textContent = '✨ Write'; return;
+      }
+      throw new Error('Still running after 10 minutes — check Articles → Drafts later');
+    } catch (e) { msg.textContent = ''; toast('Write with Claude: ' + e.message, true); }
+    b.disabled = false; b.textContent = '✨ Write';
+  };
 }
