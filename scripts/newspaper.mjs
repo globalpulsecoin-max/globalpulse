@@ -13,8 +13,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createClient } from '@supabase/supabase-js';
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
-import { pickEdition, loadEdition, editionNo, clip, summaryOf, PAPER_SIZE } from '../public/assets/js/paper.js';
+import { pickEdition, loadEdition, editionNo, clip, summaryOf, PAPER_SIZE, todayKey } from '../public/assets/js/paper.js';
 import { findPhoto } from './lib/ig-photo.mjs';
+import { hashtagsFor } from '../public/assets/js/hashtags.js';
 import { getToken, publishCarousel } from './lib/instagram-api.mjs';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, IG_ACCESS_TOKEN, DRY_RUN = '', NP_FORCE = '' } = process.env;
@@ -24,7 +25,7 @@ const db = SAMPLE ? null : createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 const stop = msg => { console.log(msg); process.exit(0); };
 
 const IST = 'Asia/Kolkata';
-const today = new Date().toLocaleDateString('en-CA', { timeZone: IST });
+const today = todayKey();   // the edition date (changes at 6 AM India time)
 const { data: last } = SAMPLE ? { data: null } : await db.from('app_settings').select('value').eq('key', 'ig_newspaper_date').maybeSingle();
 if (!NP_FORCE && !DRY_RUN && last?.value === today) stop(`Today's newspaper (${today}) is already on Instagram.`);
 
@@ -34,6 +35,11 @@ if (SAMPLE) ed = pickEdition(SAMPLE.articles, PAPER_SIZE);
 else {
   const r = await loadEdition(db, today).catch(e => { console.error(e.message); process.exit(1); });
   ed = r.items; edited = r.edited;
+  // freeze today's automatic edition so the website shows the same stories all day
+  if (!edited && !DRY_RUN && ed.length >= 8) {
+    const { error } = await db.from('newspaper_editions').upsert({ day: today, article_ids: ed.map(a => a.id), updated_at: new Date().toISOString() });
+    console.log(error ? `(could not save the edition: ${error.message})` : `Edition ${today} saved for the whole day.`);
+  }
 }
 if (ed.length < 8) stop(`Only ${ed.length} stories for today — no newspaper today.`);
 console.log(`${edited ? 'Edited' : 'Automatic'} edition: ${ed.length} stories.`);
@@ -188,7 +194,7 @@ const caption = [
   '',
   '🔗 Read every story in full: link in bio · globalpulse.co.in/newspaper',
   '',
-  '#globalpulse #newspaper #todaysnews #indianews #worldnews #dailyupdates #headlines #news #india',
+  hashtagsFor({ title: ed.map(a => a.title).join(' ') }, { extra: ['#newspaper', '#todaysnews', '#headlines', '#worldnews'], max: 20 }),
 ].join('\n');
 
 if (DRY_RUN) {
