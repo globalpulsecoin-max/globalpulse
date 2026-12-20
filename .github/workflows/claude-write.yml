@@ -1,0 +1,45 @@
+name: Write with Claude (from admin)
+
+# Started by the "✨ Write with Claude" button in Admin (through /api/claude-write).
+# Claude researches the topic on the web, writes an explainer and saves it as a DRAFT.
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'Topic'
+        required: true
+      notes:
+        description: "Editor's own notes (optional)"
+        required: false
+        default: ''
+      request_id:
+        description: 'Lets the admin page see the result'
+        required: false
+        default: ''
+
+concurrency:
+  group: claude-write-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Research and write
+        run: node scripts/claude-write.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}
+          CLAUDE_WRITE_MODEL: ${{ vars.CLAUDE_WRITE_MODEL || 'claude-sonnet-5-5' }}
+          TOPIC: ${{ inputs.topic }}
+          NOTES: ${{ inputs.notes }}
+          REQUEST_ID: ${{ inputs.request_id }}
