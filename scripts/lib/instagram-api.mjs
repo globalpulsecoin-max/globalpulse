@@ -111,6 +111,27 @@ export async function publishCarousel({ token, imageUrls, caption, maxWaitMs = 6
   return { id, permalink };
 }
 
+// Publish a Reel (public MP4 URL, 9:16) with a caption. Instagram downloads and processes the video first.
+export async function publishReel({ token, videoUrl, caption, maxWaitMs = 600000 }) {
+  let igId = process.env.IG_USER_ID;
+  if (!igId || isIgToken(token)) {
+    try { const me = await igGet('me?fields=user_id,username', token); igId = igId || me.user_id || me.id; }
+    catch (e) { if (!igId) throw e; }
+  }
+  const { id: container } = await igPost(`${igId}/media`, { media_type: 'REELS', video_url: videoUrl, caption: caption.slice(0, 2200), share_to_feed: 'true', thumb_offset: '3500' }, token);
+  for (const t0 = Date.now(); ;) {
+    const s = await igGet(`${container}?fields=status_code,status`, token);
+    if (s.status_code === 'FINISHED') break;
+    if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error(`Instagram could not process the video (${s.status || s.status_code})`);
+    if (Date.now() - t0 > maxWaitMs) throw new Error('Instagram took too long to process the video');
+    await new Promise(r => setTimeout(r, 5000));
+  }
+  const { id } = await igPost(`${igId}/media_publish`, { creation_id: container }, token);
+  let permalink = '';
+  try { permalink = (await igGet(`${id}?fields=permalink`, token)).permalink || ''; } catch {}
+  return { id, permalink };
+}
+
 // ── Step-by-step carousel publishing (for the website admin: each call stays well under Netlify's time limit)
 export async function igAccountId(token) {
   let igId = process.env.IG_USER_ID;
