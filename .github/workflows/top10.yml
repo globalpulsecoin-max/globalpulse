@@ -1,0 +1,39 @@
+name: Top 10 News on Instagram
+
+# Every evening: the 10 biggest stories of the last 24 hours as one 10-slide carousel.
+on:
+  schedule:
+    - cron: '37 13 * * *'     # 19:07 India time every day (GitHub may start it a few minutes late)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Post again even if today''s Top 10 was already posted'
+        type: boolean
+        default: false
+
+concurrency:
+  group: top10
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Post Top 10 to Instagram
+        run: node scripts/top10.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TOP10_FORCE: ${{ inputs.force && '1' || '' }}
+          IG_AI_IMAGES: ${{ vars.IG_AI_IMAGES }}
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}

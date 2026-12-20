@@ -4,7 +4,7 @@ name: Daily newspaper on Instagram
 # GlobalPulse broadsheet style — once every morning. Same stories as globalpulse.co.in/newspaper.
 on:
   schedule:
-    - cron: '53 2 * * *'      # 08:23 India time every day (GitHub may start it a few minutes late)
+    - cron: '42 0 * * *'      # 06:12 India time every day — the new edition starts at 6 AM (GitHub may start it a few minutes late)
   workflow_dispatch:          # "Run workflow" button
     inputs:
       force:
