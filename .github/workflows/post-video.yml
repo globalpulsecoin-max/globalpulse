@@ -1,0 +1,34 @@
+name: Post a video to Instagram
+
+# Run by hand: posts a video (a file in this repository, or a public https link) as an Instagram Reel.
+on:
+  workflow_dispatch:
+    inputs:
+      video:
+        description: 'Video: repository path (e.g. scripts/assets/logo-intro.mp4) or https link'
+        required: true
+        default: 'scripts/assets/logo-intro.mp4'
+      caption:
+        description: 'Caption (write \n for a new line)'
+        required: true
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Post the video
+        run: node scripts/post-video.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
+          VIDEO: ${{ inputs.video }}
+          CAPTION: ${{ inputs.caption }}
