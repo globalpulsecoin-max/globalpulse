@@ -115,7 +115,9 @@ function progress(ctx, idx, p) {   // story-style bar: 5 segments at the top
 }
 
 // ── scenes (t = seconds into the scene) ─────────────────────
-const INTRO = 2.6, STORY = 6.2, OUTRO = 3.4;
+let INTRO = 2.6, STORY = 6.2;   // INTRO and each story's length grow to fit the voice when it is on
+const OUTRO = 3.4;
+let SDUR = [];
 function intro(ctx, t) {
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#13315c'); g.addColorStop(1, '#060e1e');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -135,15 +137,16 @@ function intro(ctx, t) {
 function story(ctx, t, s, i) {
   ctx.fillStyle = NAVY; ctx.fillRect(0, 0, W, H);
   // photo with a slow zoom (Ken Burns), top part of the frame
-  const PH = 1000, z = 1.04 + 0.1 * (t / STORY), img = s.photo;
+  const D = SDUR[i] || STORY;
+  const PH = 1000, z = 1.04 + 0.1 * (t / D), img = s.photo;
   const r = Math.max(W / img.width, PH / img.height) * z, w = img.width * r, h = img.height * r;
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, PH); ctx.clip();
-  ctx.drawImage(img, (W - w) / 2 - (i % 2 ? 1 : -1) * 20 * (t / STORY), (PH - h) * 0.4, w, h); ctx.restore();
+  ctx.drawImage(img, (W - w) / 2 - (i % 2 ? 1 : -1) * 20 * (t / D), (PH - h) * 0.4, w, h); ctx.restore();
   const fade = ctx.createLinearGradient(0, PH - 420, 0, PH + 2); fade.addColorStop(0, 'rgba(11,31,58,0)'); fade.addColorStop(1, NAVY);
   ctx.fillStyle = fade; ctx.fillRect(0, PH - 420, W, 424);
   const top = ctx.createLinearGradient(0, 0, 0, 380); top.addColorStop(0, 'rgba(6,14,30,.65)'); top.addColorStop(1, 'rgba(6,14,30,0)');
   ctx.fillStyle = top; ctx.fillRect(0, 0, W, 380);
-  progress(ctx, i, clamp(t / STORY)); drawLogo(ctx, 60, 210, 66);
+  progress(ctx, i, clamp(t / D)); drawLogo(ctx, 60, 210, 66);
   // rank badge pops in
   const pop = ease(t / 0.35), R = 92 * (0.5 + 0.5 * pop), cx = W - 60 - 92, cy = PH - 190;
   ctx.globalAlpha = pop; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fillStyle = RED; ctx.fill();
@@ -167,7 +170,7 @@ function story(ctx, t, s, i) {
   wrap(ctx, s.line, TW, 2).forEach((l, k) => ctx.fillText(l, pad, y + 44 + k * 60 + (1 - a) * 20));
   ctx.globalAlpha = 1;
   // short fades in/out through navy
-  const fi = 1 - clamp(t / 0.2), fo = clamp((t - (STORY - 0.2)) / 0.2), k = Math.max(fi, fo);
+  const fi = 1 - clamp(t / 0.2), fo = clamp((t - (D - 0.2)) / 0.2), k = Math.max(fi, fo);
   if (k > 0) { ctx.fillStyle = `rgba(6,14,30,${k})`; ctx.fillRect(0, 0, W, H); }
 }
 function outro(ctx, t) {
@@ -201,30 +204,48 @@ function renderScene(name, dur, draw) {
     })().catch(reject);
   });
 }
+// ── sound settings: music style + AI voice (Admin → Reels; the daily Reel uses the saved default) ──
+let sound = { music: 'breaking', voice: 'off' };
+if (db) { try { const { data } = await db.from('app_settings').select('value').eq('key', 'reel_sound').maybeSingle(); if (data?.value) sound = { ...sound, ...JSON.parse(data.value) }; } catch {} }
+const MUSIC = (process.env.REEL_MUSIC_STYLE || (REEL_MUSIC === '0' ? 'none' : sound.music) || 'breaking').toLowerCase();
+const VOICE = (process.env.REEL_VOICE || sound.voice || 'off').trim();
+console.log(`Sound: music=${MUSIC}, voice=${VOICE}`);
+SDUR = stories.slice(0, N).map(() => STORY);
+let voiceWav = null;
+if (VOICE && VOICE !== 'off') {
+  if (!REEL_LOCAL) await step('Recording the AI voice…');
+  const numWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  const lead = HEADING === 'NEWS TODAY' ? `Here are today's top ${numWords[N]} news stories, from Global Pulse.` : `Global Pulse. Top ${numWords[N]}: ${HEADING.toLowerCase()}.`;
+  const job = { voice: VOICE, speed: 1.1, segments: [{ text: lead, min: 2.6, lead: 0.4 },
+    ...stories.slice(0, N).map((s, i) => ({ text: `Number ${numWords[i + 1]}. ${s.title}. ${s.line}`, min: 4.5, lead: 0.45 }))] };
+  const jf = path.join(work, 'tts.json'); fs.writeFileSync(jf, JSON.stringify(job));
+  try {
+    execFileSync('python3', [path.join(here, 'tts.py'), jf, work], { stdio: 'inherit' });
+    const d = JSON.parse(fs.readFileSync(path.join(work, 'durs.json'), 'utf8'));
+    INTRO = d[0]; SDUR = d.slice(1); voiceWav = path.join(work, 'voice.wav');
+  } catch (e) { console.warn('AI voice failed — making the Reel without it:', e.message); }
+}
 if (!REEL_LOCAL) await step('Making the video…'); else console.log('Rendering…');
 const parts = [await renderScene('s0', INTRO, intro)];
-for (const [i, s] of stories.slice(0, N).entries()) parts.push(await renderScene(`s${i + 1}`, STORY, (ctx, t) => story(ctx, t, s, i)));
+for (const [i, s] of stories.slice(0, N).entries()) parts.push(await renderScene(`s${i + 1}`, SDUR[i], (ctx, t) => story(ctx, t, s, i)));
 const LOGO = path.join(here, 'assets', 'logo-intro.mp4'), useLogo = fs.existsSync(LOGO) && process.env.REEL_LOGO !== '0';
 if (!useLogo) parts.push(await renderScene('s9', OUTRO, outro));
 const list = path.join(work, 'list.txt'); fs.writeFileSync(list, parts.map(p => `file '${p}'`).join('\n'));
 const silent = path.join(work, 'silent.mp4');
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', silent]);
-const total = INTRO + STORY * N + (useLogo ? 0 : OUTRO);
+const starts = SDUR.map((_, i) => +(INTRO + SDUR.slice(0, i).reduce((a, b) => a + b, 0)).toFixed(3));
+const total = INTRO + SDUR.reduce((a, b) => a + b, 0) + (useLogo ? 0 : OUTRO);
 const out = REEL_OUT || path.join(work, `globalpulse-reel-${today}.mp4`);
 const body = path.join(work, 'body.mp4');
-if (REEL_MUSIC === '0') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-f', 'lavfi', '-i', `anullsrc=r=44100:cl=mono:d=${total}`, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-ac', '1', '-shortest', body]);
-else {
-  // "breaking news" music: 128 BPM kick, ticking clock, pulsing bass, tense minor stabs, an impact hit on every story
-  const b = 60 / 128, bar = 8 * b;
-  const root = `if(lt(mod(t,${bar}),${2 * b}),55,if(lt(mod(t,${bar}),${4 * b}),43.65,if(lt(mod(t,${bar}),${6 * b}),49,41.2)))`;
-  const kick = `0.55*sin(2*PI*52*mod(t,${b}))*exp(-9*mod(t,${b}))`;
-  const tick = `0.07*(random(0)-0.5)*exp(-90*mod(t,${b / 4}))+0.05*sin(2*PI*2400*t)*exp(-120*mod(t,${b}))`;
-  const bass = `0.16*(sin(2*PI*${root}*t)+0.5*sin(4*PI*${root}*t)+0.33*sin(6*PI*${root}*t))*exp(-5*mod(t,${b / 2}))`;
-  const stab = `0.07*(sin(8*PI*${root}*t)+sin(8*PI*${root}*1.1892*t)+sin(8*PI*${root}*1.4983*t))*exp(-4*mod(t,${2 * b}))`;
-  const hit = `gte(t,${INTRO})*(0.5*sin(2*PI*42*t)*exp(-4*mod(t-${INTRO},${STORY}))+0.25*(random(1)-0.5)*exp(-12*mod(t-${INTRO},${STORY})))`;
-  const rise = `0.04*sin(2*PI*(300+500*t/${INTRO})*t)*lt(t,${INTRO})*t/${INTRO}`;
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-f', 'lavfi', '-i', `aevalsrc='${kick}+${tick}+${bass}+${stab}+${hit}+${rise}':s=44100:d=${total}`,
-    '-filter_complex', `[1:a]highpass=f=30,lowpass=f=8000,acompressor=threshold=0.25:ratio=3,afade=t=in:d=0.3,afade=t=out:st=${total - 1}:d=1,volume=0.8[a]`,
+{
+  // music bed (chosen style) + AI voice on top; the music drops lower while the voice reads
+  const { musicExpr, MUSIC_FILTER } = await import('./lib/reel-music.mjs');
+  const music = MUSIC === 'none' ? `anullsrc=r=44100:cl=mono:d=${total}` : `aevalsrc='${musicExpr(MUSIC, { total, intro: INTRO, starts })}':s=44100:d=${total}`;
+  const inputs = ['-i', silent, '-f', 'lavfi', '-i', music];
+  let fc = `[1:a]${MUSIC === 'none' ? 'anull' : MUSIC_FILTER},afade=t=in:d=0.3,afade=t=out:st=${Math.max(0, total - 1)}:d=1,volume=${voiceWav ? 0.32 : 0.8}[m]`;
+  if (voiceWav) { inputs.push('-i', voiceWav); fc += `;[2:a]aresample=44100,highpass=f=70,volume=1.15[v];[m][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9[a]`; }
+  else fc += ';[m]anull[a]';
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', fc,
     '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-ac', '1', '-shortest', body]);
 }
 // close with the animated GlobalPulse logo ending (wordmark, ribbon, website)
