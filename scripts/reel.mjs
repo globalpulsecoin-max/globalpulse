@@ -12,11 +12,23 @@ import { spawn, execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, IG_ACCESS_TOKEN, REEL_DRY_RUN = '', REEL_FORCE = '', REEL_LOCAL = '', REEL_MUSIC = '1', REEL_OUT = '' } = process.env;
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, IG_ACCESS_TOKEN, REEL_DRY_RUN = '', REEL_FORCE = '', REEL_LOCAL = '', REEL_MUSIC = '1', REEL_OUT = '', REQUEST_ID = '' } = process.env;
 const W = 1080, H = 1920, FPS = 30, N = 5;
 const NAVY = '#0b1f3a', RED = '#d62828', BLUE = '#1f6feb';
 const IST = 'Asia/Kolkata';
-const stop = m => { console.log(m); process.exit(0); };
+let db;
+const rid = REQUEST_ID.replace(/\W/g, '');
+const setting = (key, value) => db?.from('app_settings').upsert({ key, value: JSON.stringify(value), updated_at: new Date().toISOString() });
+const step = async msg => { console.log('…', msg); if (rid) await setting(`reel_req_${rid}`, { done: false, step: msg }); };
+// ends the run; the admin page (Admin → Reels) reads the result from app_settings 'reel_req_<id>'
+const finish = async res => {
+  console.log(res.ok ? (res.permalink ? `✓ Reel posted: ${res.permalink}` : `✓ ${res.message || 'Done'}`) : res.error);
+  if (rid) await setting(`reel_req_${rid}`, { done: true, ...res, at: new Date().toISOString() });
+  process.exit(0);
+};
+const stop = m => finish({ ok: false, error: m });
+process.on('unhandledRejection', e => finish({ ok: false, error: String(e?.message || e).slice(0, 300) }));
+process.on('uncaughtException', e => finish({ ok: false, error: String(e?.message || e).slice(0, 300) }));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const F = f => path.join(here, 'fonts', f);
 GlobalFonts.registerFromPath(F('Anton-Regular.ttf'), 'Anton');
@@ -27,7 +39,7 @@ const today = new Date().toLocaleDateString('en-CA', { timeZone: IST });
 const shortDate = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: IST }).toUpperCase();
 
 // ── stories ─────────────────────────────────────────────────
-let stories, db;
+let stories;
 if (REEL_LOCAL) {
   stories = JSON.parse(fs.readFileSync(REEL_LOCAL, 'utf8'));
   for (const s of stories) s.photo = await loadImage(fs.readFileSync(s.photoFile));
@@ -38,6 +50,7 @@ if (REEL_LOCAL) {
   const { buildContent } = await import('./lib/ig-content.mjs');
   db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   const { data: last } = await db.from('app_settings').select('value').eq('key', 'ig_reel_date').maybeSingle();
+  await step('Picking today\'s top stories…');
   if (!REEL_FORCE && !REEL_DRY_RUN && last?.value === today) stop(`Today's Reel (${today}) is already on Instagram.`);
   const since = new Date(Date.now() - 864e5).toISOString();
   const { data: pool, error } = await db.from('articles').select(PAPER_FIELDS.replace('category:categories(name,slug)', 'category:categories(name,slug,color)') + ',content')
@@ -164,7 +177,7 @@ function renderScene(name, dur, draw) {
     })().catch(reject);
   });
 }
-console.log('Rendering…');
+if (!REEL_LOCAL) await step('Making the video…'); else console.log('Rendering…');
 const parts = [await renderScene('s0', INTRO, intro)];
 for (const [i, s] of stories.slice(0, N).entries()) parts.push(await renderScene(`s${i + 1}`, STORY, (ctx, t) => story(ctx, t, s, i)));
 parts.push(await renderScene('s9', OUTRO, outro));
@@ -186,12 +199,13 @@ console.log(`Video: ${out} (${total.toFixed(1)} s)`);
 if (REEL_LOCAL) process.exit(0);
 
 // ── upload, then post (or keep as a preview) ────────────────
+await step('Uploading the video…');
 const key = `reels/${REEL_DRY_RUN ? 'preview' : 'reel'}-${today}-${Date.now().toString(36)}.mp4`;
 const up = await db.storage.from('covers').upload(key, fs.readFileSync(out), { contentType: 'video/mp4', upsert: true });
 if (up.error) stop('upload: ' + up.error.message);
 const url = db.storage.from('covers').getPublicUrl(key).data.publicUrl;
 console.log(`Video link: ${url}`);
-if (REEL_DRY_RUN) stop('Preview only — not posted.');
+if (REEL_DRY_RUN) await finish({ ok: true, preview: true, url, message: 'Preview ready — not posted' });
 
 const { hashtagsFor } = await import('../public/assets/js/hashtags.js');
 const { getToken, publishReel } = await import('./lib/instagram-api.mjs');
@@ -203,6 +217,10 @@ const caption = [
   '🔗 Full stories: link in bio · globalpulse.co.in', '',
   hashtagsFor({ title: stories.map(s => s.rawTitle || s.title).join(' ') }, { extra: ['#reels', '#newsreels', '#top5news', '#todaysnews', '#instanews'], max: 25 }),
 ].join('\n').slice(0, 2200);
+await step('Posting to Instagram (Instagram processes the video, 1–3 min)…');
 const res = await publishReel({ token: await getToken(), videoUrl: url, caption });
 await db.from('app_settings').upsert({ key: 'ig_reel_date', value: today, updated_at: new Date().toISOString() });
-console.log(`✓ Reel posted: ${res.permalink || ''}`);
+const { data: h } = await db.from('app_settings').select('value').eq('key', 'reel_history').maybeSingle();
+let hist = []; try { hist = JSON.parse(h?.value || '[]'); } catch {}
+await setting('reel_history', [{ date: today, url, permalink: res.permalink || '', titles: stories.map(s => s.title) }, ...hist].slice(0, 14));
+await finish({ ok: true, url, permalink: res.permalink || '' });
