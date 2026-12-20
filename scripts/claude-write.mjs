@@ -67,7 +67,7 @@ Note which source each fact comes from. Never invent anything; if something coul
 
   // ── 2) write ──────────────────────────────────────────────
   await progress('Writing the explainer…');
-  const write = await claude.messages.create({
+  const writeReq = extra => claude.messages.create({
     model: CLAUDE_WRITE_MODEL, max_tokens: 6000,
     tools: [{
       name: 'save_article', description: 'Save the finished GlobalPulse Explainer.',
@@ -83,7 +83,7 @@ Note which source each fact comes from. Never invent anything; if something coul
         image_query: { type: 'string', description: '2-4 plain English words for a photo of the subject (a place, object or institution — never a person)' },
       } },
     }],
-    tool_choice: { type: 'tool', name: 'save_article' },
+    tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: `Write a GlobalPulse Explainer from the research notes below.
 
 TOPIC: ${TOPIC.trim()}
@@ -99,9 +99,12 @@ Rules:
 - Write entirely in your own words; never copy sentences from sources. Short quotes are not needed.
 - Explain, don't just report: why it matters, how it works, what changes for readers in India.
 - Neutral, clear, friendly tone for a general reader. No opinions on politics, no clickbait.
-- 650-950 words across 4-6 sections. Save it with the save_article tool.` }],
+- 650-950 words across 4-6 sections.
+You MUST reply by calling the save_article tool exactly once, with the complete article. Do not write anything else.${extra}` }],
   });
-  const art = write.content.find(c => c.type === 'tool_use')?.input;
+  let write = await writeReq('');
+  let art = write.content.find(c => c.type === 'tool_use' && c.name === 'save_article')?.input;
+  if (!art?.sections?.length) { write = await writeReq('\n\nIMPORTANT: call save_article now.'); art = write.content.find(c => c.type === 'tool_use' && c.name === 'save_article')?.input; }
   if (!art?.sections?.length) throw new Error('Claude did not return an article');
 
   const okUrl = u => /^https?:\/\//.test(u) && found.has(u);
