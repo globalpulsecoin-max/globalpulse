@@ -1,0 +1,47 @@
+name: Daily news Reel
+
+# "Top 5 News Today" — a ~37 second vertical video posted as an Instagram Reel every afternoon.
+# Run it by hand with "preview only" ticked to get a video link without posting.
+on:
+  # Daily schedule is switched off until the sample is approved. To switch on, add:
+  #   schedule:
+  #     - cron: '37 7 * * *'      # 13:07 India time every day
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: 'Preview only (make the video, do not post)'
+        type: boolean
+        default: true
+      force:
+        description: 'Post again even if today''s Reel was already posted'
+        type: boolean
+        default: false
+
+concurrency:
+  group: reel
+  cancel-in-progress: false
+
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Make (and post) the Reel
+        run: node scripts/reel.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          IG_AI_IMAGES: ${{ vars.IG_AI_IMAGES }}
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}
+          REEL_MUSIC: ${{ vars.REEL_MUSIC || '1' }}
+          REEL_DRY_RUN: ${{ inputs.preview && '1' || '' }}
+          REEL_FORCE: ${{ inputs.force && '1' || '' }}
