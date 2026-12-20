@@ -1,0 +1,208 @@
+// Daily news Reel — "Top 5 News Today" as a ~35 second vertical video (1080×1920, 30 fps) for Instagram Reels.
+// Scenes: intro → 5 stories (photo with slow zoom, rank, headline, one-line summary) → follow card.
+// Each scene is drawn frame by frame with canvas and encoded with ffmpeg; scenes are joined and a soft
+// generated music bed is added (REEL_MUSIC=0 for a silent video).
+// Runs on GitHub Actions (reel.yml). Posts once a day (app_settings 'ig_reel_date'); REEL_FORCE=1 posts again.
+// REEL_DRY_RUN=1 → renders and uploads the video to storage for preview only (not posted).
+// REEL_LOCAL=sample.json → render from a local sample file (design check, no database or internet).
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { spawn, execFileSync } from 'child_process';
+import { fileURLToPath } from 'url';
+import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
+
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, IG_ACCESS_TOKEN, REEL_DRY_RUN = '', REEL_FORCE = '', REEL_LOCAL = '', REEL_MUSIC = '1', REEL_OUT = '' } = process.env;
+const W = 1080, H = 1920, FPS = 30, N = 5;
+const NAVY = '#0b1f3a', RED = '#d62828', BLUE = '#1f6feb';
+const IST = 'Asia/Kolkata';
+const stop = m => { console.log(m); process.exit(0); };
+const here = path.dirname(fileURLToPath(import.meta.url));
+const F = f => path.join(here, 'fonts', f);
+GlobalFonts.registerFromPath(F('Anton-Regular.ttf'), 'Anton');
+GlobalFonts.registerFromPath(F('PlayfairDisplay_700Bold.ttf'), 'PF7');
+for (const [f, fam] of [['Inter_400Regular.ttf', 'IN4'], ['Inter_600SemiBold.ttf', 'IN6'], ['Inter_800ExtraBold.ttf', 'IN8']]) GlobalFonts.registerFromPath(F(f), fam);
+const logo = await loadImage(fs.readFileSync(path.join(here, '..', 'public', 'assets', 'img', 'logo-light.png')));
+const today = new Date().toLocaleDateString('en-CA', { timeZone: IST });
+const shortDate = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: IST }).toUpperCase();
+
+// ── stories ─────────────────────────────────────────────────
+let stories, db;
+if (REEL_LOCAL) {
+  stories = JSON.parse(fs.readFileSync(REEL_LOCAL, 'utf8'));
+  for (const s of stories) s.photo = await loadImage(fs.readFileSync(s.photoFile));
+} else {
+  const { createClient } = await import('@supabase/supabase-js');
+  const { pickEdition, PAPER_FIELDS } = await import('../public/assets/js/paper.js');
+  const { findPhoto } = await import('./lib/ig-photo.mjs');
+  const { buildContent } = await import('./lib/ig-content.mjs');
+  db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const { data: last } = await db.from('app_settings').select('value').eq('key', 'ig_reel_date').maybeSingle();
+  if (!REEL_FORCE && !REEL_DRY_RUN && last?.value === today) stop(`Today's Reel (${today}) is already on Instagram.`);
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const { data: pool, error } = await db.from('articles').select(PAPER_FIELDS.replace('category:categories(name,slug)', 'category:categories(name,slug,color)') + ',content')
+    .eq('status', 'published').gte('published_at', since).order('published_at', { ascending: false }).limit(250);
+  if (error) stop('DB: ' + error.message);
+  stories = [];
+  for (const a of pickEdition(pool || [], 15)) {
+    if (stories.length >= N) break;
+    const pic = await findPhoto(a).catch(() => null);
+    if (!pic) continue;
+    const c = await buildContent(a).catch(() => null);
+    stories.push({ title: c?.headline || a.title, line: c?.brief || a.excerpt || '', category: a.category?.name || 'News', color: a.category?.color || BLUE, photo: pic.photo, rawTitle: a.title });
+  }
+  if (stories.length < N) stop(`Only ${stories.length} stories with photos — no Reel today.`);
+}
+
+// ── drawing helpers ─────────────────────────────────────────
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = x => 1 - Math.pow(1 - clamp(x), 3);
+function wrap(ctx, text, maxW, maxLines) {
+  const words = String(text).replace(/\s+/g, ' ').trim().split(' '); const lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width <= maxW) cur = t; else { if (cur) lines.push(cur); cur = w; } }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/\s+\S*$/, '') + '…'; }
+  return lines;
+}
+function fit(ctx, text, maxW, maxLines, big, small, font) {
+  for (let s = big; s >= small; s -= 4) { ctx.font = font(s); const l = wrap(ctx, text, maxW, 99); if (l.length <= maxLines) return { size: s, lines: l }; }
+  ctx.font = font(small); return { size: small, lines: wrap(ctx, text, maxW, maxLines) };
+}
+function drawLogo(ctx, x, y, h) { const w = logo.width * h / logo.height; ctx.drawImage(logo, x, y, w, h); }
+function progress(ctx, idx, p) {   // story-style bar: 5 segments at the top
+  const pad = 60, gap = 10, sw = (W - pad * 2 - gap * (N - 1)) / N;
+  for (let i = 0; i < N; i++) {
+    ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(pad + i * (sw + gap), 170, sw, 8);
+    const f = i < idx ? 1 : i === idx ? p : 0;
+    if (f > 0) { ctx.fillStyle = '#fff'; ctx.fillRect(pad + i * (sw + gap), 170, sw * f, 8); }
+  }
+}
+
+// ── scenes (t = seconds into the scene) ─────────────────────
+const INTRO = 2.6, STORY = 6.2, OUTRO = 3.4;
+function intro(ctx, t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#13315c'); g.addColorStop(1, '#060e1e');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = ease(t / 0.4); drawLogo(ctx, (W - 420) / 2, 360, 96); ctx.globalAlpha = 1;
+  const s = 0.6 + 0.4 * ease((t - 0.15) / 0.5);
+  ctx.save(); ctx.translate(W / 2, 960); ctx.scale(s, s); ctx.globalAlpha = clamp((t - 0.15) / 0.3);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '400 330px Anton'; ctx.fillText('TOP 5', 0, 0);
+  ctx.restore(); ctx.globalAlpha = 1;
+  const a = ease((t - 0.6) / 0.4); ctx.globalAlpha = a; ctx.textAlign = 'center';
+  ctx.fillStyle = RED; const bw = 620; ctx.fillRect((W - bw) / 2, 1030 + (1 - a) * 30, bw, 110);
+  ctx.fillStyle = '#fff'; ctx.font = '400 84px Anton'; ctx.fillText('NEWS TODAY', W / 2, 1115 + (1 - a) * 30);
+  ctx.globalAlpha = ease((t - 0.9) / 0.4); ctx.fillStyle = '#cfe0ff'; ctx.font = '600 46px IN6'; ctx.fillText(shortDate, W / 2, 1250);
+  ctx.globalAlpha = 1; ctx.textAlign = 'left';
+  if (t > INTRO - 0.25) { ctx.fillStyle = `rgba(6,14,30,${clamp((t - (INTRO - 0.25)) / 0.25)})`; ctx.fillRect(0, 0, W, H); }
+}
+function story(ctx, t, s, i) {
+  ctx.fillStyle = NAVY; ctx.fillRect(0, 0, W, H);
+  // photo with a slow zoom (Ken Burns), top part of the frame
+  const PH = 1000, z = 1.04 + 0.1 * (t / STORY), img = s.photo;
+  const r = Math.max(W / img.width, PH / img.height) * z, w = img.width * r, h = img.height * r;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, PH); ctx.clip();
+  ctx.drawImage(img, (W - w) / 2 - (i % 2 ? 1 : -1) * 20 * (t / STORY), (PH - h) * 0.4, w, h); ctx.restore();
+  const fade = ctx.createLinearGradient(0, PH - 420, 0, PH + 2); fade.addColorStop(0, 'rgba(11,31,58,0)'); fade.addColorStop(1, NAVY);
+  ctx.fillStyle = fade; ctx.fillRect(0, PH - 420, W, 424);
+  const top = ctx.createLinearGradient(0, 0, 0, 380); top.addColorStop(0, 'rgba(6,14,30,.65)'); top.addColorStop(1, 'rgba(6,14,30,0)');
+  ctx.fillStyle = top; ctx.fillRect(0, 0, W, 380);
+  progress(ctx, i, clamp(t / STORY)); drawLogo(ctx, 60, 210, 66);
+  // rank badge pops in
+  const pop = ease(t / 0.35), R = 92 * (0.5 + 0.5 * pop), cx = W - 60 - 92, cy = PH - 190;
+  ctx.globalAlpha = pop; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fillStyle = RED; ctx.fill();
+  ctx.lineWidth = 7; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `400 ${Math.round(120 * (0.5 + 0.5 * pop))}px Anton`;
+  ctx.fillText(String(i + 1), cx, cy + 6); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = 1;
+  // category chip, headline, summary slide up
+  const pad = 70; let y = PH + 20;
+  let a = ease((t - 0.25) / 0.35); ctx.globalAlpha = a;
+  ctx.font = '800 38px IN8'; const label = s.category.toUpperCase(), cw = ctx.measureText(label).width + 48;
+  ctx.fillStyle = s.color || BLUE; ctx.fillRect(pad, y - 50 + (1 - a) * 30, cw, 66); ctx.fillStyle = '#fff'; ctx.fillText(label, pad + 24, y - 4 + (1 - a) * 30);
+  y += 70;
+  a = ease((t - 0.45) / 0.45); ctx.globalAlpha = a;
+  const TW = W - pad - 190;   // keep clear of Instagram's buttons on the right
+  const head = fit(ctx, s.title, TW, 3, 84, 58, n => `700 ${n}px PF7`);
+  ctx.font = `700 ${head.size}px PF7`; ctx.fillStyle = '#fff'; const lh = Math.round(head.size * 1.16);
+  head.lines.forEach((l, k) => ctx.fillText(l, pad, y + head.size + k * lh + (1 - a) * 40));
+  y += head.lines.length * lh + 50;
+  a = ease((t - 1.1) / 0.5); ctx.globalAlpha = a;
+  ctx.font = '400 44px IN4'; ctx.fillStyle = '#c9d6ea';
+  wrap(ctx, s.line, TW, 2).forEach((l, k) => ctx.fillText(l, pad, y + 44 + k * 60 + (1 - a) * 20));
+  ctx.globalAlpha = 1;
+  // short fades in/out through navy
+  const fi = 1 - clamp(t / 0.2), fo = clamp((t - (STORY - 0.2)) / 0.2), k = Math.max(fi, fo);
+  if (k > 0) { ctx.fillStyle = `rgba(6,14,30,${k})`; ctx.fillRect(0, 0, W, H); }
+}
+function outro(ctx, t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#13315c'); g.addColorStop(1, '#060e1e');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = ease(t / 0.4); drawLogo(ctx, (W - 480) / 2, 640, 110);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '400 110px Anton'; ctx.fillText('FOLLOW FOR', W / 2, 960); ctx.fillText('DAILY NEWS', W / 2, 1080);
+  ctx.globalAlpha = ease((t - 0.4) / 0.4); ctx.fillStyle = RED; ctx.fillRect((W - 640) / 2, 1140, 640, 96);
+  ctx.fillStyle = '#fff'; ctx.font = '800 52px IN8'; ctx.fillText('@globalpulse.in_', W / 2, 1206);
+  ctx.globalAlpha = ease((t - 0.8) / 0.4); ctx.fillStyle = '#cfe0ff'; ctx.font = '600 44px IN6';
+  ctx.fillText('Full stories at globalpulse.co.in', W / 2, 1330); ctx.fillText('Save  ·  Share  ·  Follow', W / 2, 1410);
+  ctx.globalAlpha = 1; ctx.textAlign = 'left';
+  if (t < 0.2) { ctx.fillStyle = `rgba(6,14,30,${1 - t / 0.2})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// ── render ──────────────────────────────────────────────────
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'reel-'));
+const ENC = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', String(FPS)];
+function renderScene(name, dur, draw) {
+  return new Promise((resolve, reject) => {
+    const tmp = path.join(work, `${name}.part.mp4`), out = path.join(work, `${name}.mp4`);
+    const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-', ...ENC, tmp], { stdio: ['pipe', 'inherit', 'inherit'] });
+    ff.on('exit', code => code === 0 ? (fs.renameSync(tmp, out), resolve(out)) : reject(new Error(`ffmpeg ${name} exited ${code}`)));
+    const c = createCanvas(W, H), ctx = c.getContext('2d'), frames = Math.round(dur * FPS);
+    (async () => {
+      for (let f = 0; f < frames; f++) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; draw(ctx, f / FPS);
+        if (!ff.stdin.write(c.data())) await new Promise(r => ff.stdin.once('drain', r));
+      }
+      ff.stdin.end();
+    })().catch(reject);
+  });
+}
+console.log('Rendering…');
+const parts = [await renderScene('s0', INTRO, intro)];
+for (const [i, s] of stories.slice(0, N).entries()) parts.push(await renderScene(`s${i + 1}`, STORY, (ctx, t) => story(ctx, t, s, i)));
+parts.push(await renderScene('s9', OUTRO, outro));
+const list = path.join(work, 'list.txt'); fs.writeFileSync(list, parts.map(p => `file '${p}'`).join('\n'));
+const silent = path.join(work, 'silent.mp4');
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', silent]);
+const total = INTRO + STORY * N + OUTRO;
+const out = REEL_OUT || path.join(work, `globalpulse-reel-${today}.mp4`);
+if (REEL_MUSIC === '0') fs.copyFileSync(silent, out);
+else {
+  // soft generated music bed: a slow pad chord that changes every 4 s plus a light "news clock" tick
+  const pad = "0.05*(sin(2*PI*if(lt(mod(t,8),4),110,98)*t)+0.8*sin(2*PI*if(lt(mod(t,8),4),164.81,146.83)*t)+0.7*sin(2*PI*if(lt(mod(t,8),4),220,196)*t))*(0.75+0.25*sin(2*PI*0.5*t))";
+  const tick = "0.18*sin(2*PI*1800*t)*exp(-60*mod(t,0.5))+0.25*sin(2*PI*58*t)*exp(-14*mod(t,1))";
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', silent, '-f', 'lavfi', '-i', `aevalsrc='${pad}+${tick}':s=44100:d=${total}`,
+    '-filter_complex', `[1:a]lowpass=f=5000,afade=t=in:d=1,afade=t=out:st=${total - 1.5}:d=1.5,volume=0.9[a]`,
+    '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-shortest', '-movflags', '+faststart', out]);
+}
+console.log(`Video: ${out} (${total.toFixed(1)} s)`);
+if (REEL_LOCAL) process.exit(0);
+
+// ── upload, then post (or keep as a preview) ────────────────
+const key = `reels/${REEL_DRY_RUN ? 'preview' : 'reel'}-${today}-${Date.now().toString(36)}.mp4`;
+const up = await db.storage.from('covers').upload(key, fs.readFileSync(out), { contentType: 'video/mp4', upsert: true });
+if (up.error) stop('upload: ' + up.error.message);
+const url = db.storage.from('covers').getPublicUrl(key).data.publicUrl;
+console.log(`Video link: ${url}`);
+if (REEL_DRY_RUN) stop('Preview only — not posted.');
+
+const { hashtagsFor } = await import('../public/assets/js/hashtags.js');
+const { getToken, publishReel } = await import('./lib/instagram-api.mjs');
+const longDate = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: IST });
+const caption = [
+  `⚡ TOP 5 NEWS TODAY — ${longDate}`, '',
+  ...stories.map((s, i) => `${i + 1}. ${s.title}`), '',
+  '🔔 Follow @globalpulse.in_ for daily news in 30 seconds',
+  '🔗 Full stories: link in bio · globalpulse.co.in', '',
+  hashtagsFor({ title: stories.map(s => s.rawTitle || s.title).join(' ') }, { extra: ['#reels', '#newsreels', '#top5news', '#todaysnews', '#instanews'], max: 25 }),
+].join('\n').slice(0, 2200);
+const res = await publishReel({ token: await getToken(), videoUrl: url, caption });
+await db.from('app_settings').upsert({ key: 'ig_reel_date', value: today, updated_at: new Date().toISOString() });
+console.log(`✓ Reel posted: ${res.permalink || ''}`);
