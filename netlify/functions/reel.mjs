@@ -1,5 +1,5 @@
 // POST /api/reel   (admins only) — Admin → Reels.
-//   { step: 'queue', preview: true|false, request_id } → starts the "Daily news Reel" GitHub workflow → { queued: true }
+//   { step: 'queue', preview: true|false, request_id, stories?: [{id,title,line}], heading? } (stories = manual Reel) → starts the "Daily news Reel" GitHub workflow → { queued: true }
 //   { step: 'status', request_id } → { done: false, step } or { done: true, ok, url, permalink | error }
 //   { step: 'history' }            → { items: [{ date, url, permalink, titles }] }
 import { isAdminRequest, sbService, json } from '../lib/common.mjs';
@@ -17,7 +17,9 @@ export default async (req) => {
       const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/reel.yml/dispatches`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'GlobalPulse' },
-        body: JSON.stringify({ ref: process.env.GITHUB_BRANCH || 'main', inputs: { preview: String(!!body.preview), force: String(!body.preview), request_id: id } }),
+        body: JSON.stringify({ ref: process.env.GITHUB_BRANCH || 'main', inputs: { preview: String(!!body.preview), force: String(!body.preview), request_id: id,
+          stories: Array.isArray(body.stories) && body.stories.length ? JSON.stringify(body.stories.slice(0, 8).map(x => ({ id: Number(x.id), title: String(x.title || '').slice(0, 160), line: String(x.line || '').slice(0, 220) }))) : '',
+          heading: String(body.heading || '').slice(0, 28) } }),
       });
       if (r.status !== 204) return json(502, { error: `Could not start the Reel (GitHub ${r.status}: ${(await r.text()).slice(0, 200)})` });
       return json(200, { queued: true });
