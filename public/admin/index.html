@@ -11,11 +11,11 @@
   <style>
     body{background:#070b15}
     .abar{background:linear-gradient(90deg,#0b1f3a,#0b1f3a 60%,#007bff);border-bottom:2px solid var(--brand)}
-    .abar .wrap{display:flex;align-items:center;gap:18px;height:64px}
+    .abar .wrap{display:flex;align-items:center;gap:14px;min-height:64px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
     .abar img{height:34px}
-    .tabs{display:flex;gap:4px;flex:1;overflow-x:auto;scrollbar-width:none}
+    .tabs{display:flex;gap:4px;flex:1;flex-wrap:wrap;min-width:0}
     .tabs button{white-space:nowrap;flex:none}
-    .tabs button{background:none;border:0;color:#cfe0f7;font:500 15px var(--sans);padding:8px 12px;border-radius:6px;cursor:pointer}
+    .tabs button{background:none;border:0;color:#cfe0f7;font:500 15px var(--sans);padding:7px 10px;border-radius:6px;cursor:pointer}
     .tabs button.on,.tabs button:hover{background:rgba(255,255,255,.12);color:#fff}
     .who{color:#cfe0f7;font-size:13px;display:flex;gap:10px;align-items:center}
     .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px;margin-bottom:22px}
