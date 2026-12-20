@@ -1,3 +1,4 @@
+import { hashtagsFor } from './hashtags.js';
 import { ruleContent, buildCaption } from './ig-text.js';
 // Instagram post maker: turns a story into a GlobalPulse-style image (post 4:5, square, or story 9:16)
 // plus a ready caption. Used by the admin panel (and the Claude preview).
@@ -65,7 +66,7 @@ export function drawPost(canvas, o) {
   else { ctx.fillStyle = '#fff'; ctx.font = '800 54px Inter8, Inter, sans-serif'; ctx.textBaseline = 'top'; ctx.fillText('GlobalPulse', pad, 60); }
 
   // banner top-right: BREAKING NEWS, or BRIEF / IN DETAIL on carousel slides
-  const banner = o.breaking && !detail ? ['BREAKING NEWS', RED] : o.mode === 'brief' ? ['BRIEF', BLUE] : detail ? ['IN DETAIL', BLUE] : null;
+  const banner = o.banner ? o.banner : o.breaking && !detail ? ['BREAKING NEWS', RED] : o.mode === 'brief' ? ['BRIEF', BLUE] : detail ? ['IN DETAIL', BLUE] : null;
   if (banner) {
     ctx.font = '800 34px Inter8, Inter, sans-serif'; ctx.textBaseline = 'middle';
     const t = banner[0], tw = ctx.measureText(t).width + 56;
@@ -151,11 +152,7 @@ export function drawPost(canvas, o) {
 }
 
 export function caption(a) {
-  const cat = a.category?.name || 'News';
-  const tags = ['#GlobalPulse', `#${cat.replace(/\W/g, '')}`, '#IndiaNews', '#News', '#NewsUpdate', '#Trending'];
-  if (/bengaluru|bangalore|karnataka/i.test(a.title + ' ' + (a.excerpt || ''))) tags.push('#Bengaluru', '#Karnataka');
-  if (a.breaking) tags.unshift('#BreakingNews');
-  return `${a.breaking ? '🔴 BREAKING\n' : ''}${a.title}\n\n${(a.excerpt || '').trim()}\n\n🔗 Full story: link in bio · globalpulse.co.in${a.source ? `\nSource: ${a.source}` : ''}\n\n${[...new Set(tags)].join(' ')}`;
+  return `${a.breaking ? '🔴 BREAKING\n' : ''}${a.title}\n\n${(a.excerpt || '').trim()}\n\n🔗 Full story: link in bio · globalpulse.co.in${a.source ? `\nSource: ${a.source}` : ''}\n\n${hashtagsFor(a)}`;
 }
 
 // ── admin tab: Instagram post maker (Brief + In detail carousel, same as the automatic posts) ──

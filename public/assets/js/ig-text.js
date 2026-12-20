@@ -1,3 +1,4 @@
+import { hashtagsFor } from './hashtags.js';
 // Instagram post text (shared by the website admin and the hourly GitHub job):
 // headline, one-line brief, summary, key points, location and the caption.
 // Key points come from the article's own "Key points" list when it has one (written by the AI writer),
@@ -111,9 +112,6 @@ export function ruleContent(a) {
 
 // Caption in the @globalpulse.in_ house format
 export function buildCaption(a, c) {
-  const cat = (a.category?.name || 'news').replace(/\W/g, '').toLowerCase();
-  const tags = ['#globalpulse', a.is_breaking ? '#breakingnews' : `#${cat}news`, '#worldnews', '#dailyupdates', '#trendingnews', '#india', '#viralnews', `#${cat}`];
-  if (/bengaluru|bangalore|karnataka/i.test(`${a.title} ${c.location}`)) tags.push('#bengaluru', '#karnataka');
   return [
     a.is_breaking ? '🚨 BREAKING NEWS' : `📰 ${c.badge}`,
     '',
@@ -126,6 +124,6 @@ export function buildCaption(a, c) {
     '',
     `🔗 Full story: link in bio · globalpulse.co.in${a.source_name ? `\nSource: ${a.source_name}` : ''}${c.photoIsAI && !(typeof process !== 'undefined' && process.env?.IG_AI_NOTE === '0') ? '\n🖼️ Image: AI illustration' : ''}`,
     '',
-    [...new Set(tags)].join(' '),
+    hashtagsFor({ ...a, location: c.location }),
   ].join('\n').slice(0, 2200);
 }

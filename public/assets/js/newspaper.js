@@ -2,7 +2,7 @@
 // ?date=YYYY-MM-DD shows an earlier day's edition.
 import { sb } from './api.js';
 import { mountChrome, $, esc, url } from './ui.js';
-import { loadEdition, editionNo, clip, summaryOf, todayKey, IST } from './paper.js?v=3';
+import { loadEdition, editionNo, clip, summaryOf, todayKey, IST } from './paper.js?v=4';
 
 const qs = new URLSearchParams(location.search);
 const key = /^\d{4}-\d{2}-\d{2}$/.test(qs.get('date') || '') ? qs.get('date') : todayKey();

@@ -60,11 +60,13 @@ export const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim();
 
 // ── editions (the website, Admin → Newspaper and the Instagram post all load them this way) ──
 export const IST = 'Asia/Kolkata';
-export const todayKey = () => new Date().toLocaleDateString('en-CA', { timeZone: IST });
-// today's paper looks back 24 hours (few stories early in the morning); earlier days use that India date
+// One edition per day, like a printed paper: the edition dated D holds the stories from 6 AM (India time) the day
+// before until 6 AM on D, and stays the same all day. Before 6 AM, yesterday's edition is still "today's".
+export const EDITION_HOUR = 6;
+export const todayKey = () => new Date(Date.now() - EDITION_HOUR * 36e5).toLocaleDateString('en-CA', { timeZone: IST });
 export function dayWindow(key) {
-  return key === todayKey() ? [new Date(Date.now() - 864e5), new Date()]
-    : [new Date(`${key}T00:00:00+05:30`), new Date(`${key}T23:59:59+05:30`)];
+  const end = new Date(`${key}T0${EDITION_HOUR}:00:00+05:30`);
+  return [new Date(end.getTime() - 864e5), end];
 }
 export const PAPER_FIELDS = 'id,title,slug,excerpt,cover_image,source_url,source_name,published_at,view_count,is_featured,is_breaking,status,category:categories(name,slug)';
 
@@ -80,12 +82,12 @@ export async function dayStories(sb, key, limit = 200) {
 
 // the saved (edited) edition if an editor saved one in Admin → Newspaper, else the automatic pick
 export async function loadEdition(sb, key) {
-  const { data: saved } = await sb.from('newspaper_editions').select('article_ids,updated_at').eq('day', key).maybeSingle();
+  const { data: saved } = await sb.from('newspaper_editions').select('article_ids,updated_at,updated_by').eq('day', key).maybeSingle();
   if (saved?.article_ids?.length) {
     const { data } = await sb.from('articles').select(PAPER_FIELDS).in('id', saved.article_ids);
     const byId = new Map((data || []).map(a => [Number(a.id), a]));
     const items = saved.article_ids.map(id => byId.get(Number(id))).filter(Boolean);
-    if (items.length) return { items, edited: true, updatedAt: saved.updated_at };
+    if (items.length) return { items, edited: !!saved.updated_by, frozen: true, updatedAt: saved.updated_at };
   }
   const pool = await dayStories(sb, key);
   return { items: pickEdition(pool, PAPER_SIZE, dayWindow(key)[1].getTime()), edited: false, pool };

@@ -31,7 +31,7 @@ export const url = a => `/article/${encodeURIComponent(a.slug)}`;
 const img = (a, cls = '') => a.cover_image
   ? `<img class="${cls}" src="${esc(a.cover_image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
   : '';
-export const metaLine = (a, views = true) =>
+export const metaLine = (a, views = false) =>   // view counts are shown only in the admin panel
   `<div class="meta"><span>${ICON.clock}${timeAgo(a.published_at)}</span>${views ? `<span>${ICON.eye}${a.view_count || 0}</span>` : ''}</div>`;
 
 export const cardHTML = a => `

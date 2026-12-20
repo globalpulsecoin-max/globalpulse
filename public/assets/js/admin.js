@@ -1,6 +1,6 @@
 import { sb } from './api.js';
 import { instaView as instaMaker } from './insta.js';
-import { loadEdition, dayStories, pickEdition, todayKey, PAPER_FIELDS, PAPER_SIZE } from './paper.js?v=3';
+import { loadEdition, dayStories, pickEdition, todayKey, PAPER_FIELDS, PAPER_SIZE } from './paper.js?v=4';
 
 const $ = s => document.querySelector(s);
 const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
