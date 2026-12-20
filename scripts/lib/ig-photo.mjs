@@ -77,12 +77,12 @@ async function aiImage(a, seed) {
 
 // a: { id, title, cover_image, source_url, category }
 //  →  { photo (Image), isAI, from, url (web address for news photos), jpeg (Buffer, for AI photos to store) } | null
-export async function findPhoto(a, { skipCover = false } = {}) {
+export async function findPhoto(a, { skipCover = false, noAI = false } = {}) {
   let img = skipCover ? null : await tryImage(a.cover_image);
   if (img) return { photo: img, isAI: false, from: 'story photo', url: a.cover_image };
   const og = await pageImage(a.source_url);
   if (og && og !== a.cover_image) { img = await tryImage(og); if (img) return { photo: img, isAI: false, from: 'news page photo', url: og }; }
-  if (process.env.IG_AI_IMAGES !== '0') {
+  if (process.env.IG_AI_IMAGES !== '0' && !noAI) {
     img = await aiImage(a, a.id || Date.now() % 100000);
     if (img) return { photo: img, isAI: true, from: 'AI image', jpeg: img._buf };
   }
