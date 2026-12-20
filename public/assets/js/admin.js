@@ -604,6 +604,15 @@ async function reelsView() {
     <div class="panel"><h3 style="margin-bottom:10px">Recent Reels</h3><div id="rvHist" class="muted">Loading…</div></div>
   </div>
   <div class="panel" style="margin-top:20px">
+    <h2 style="margin-bottom:6px">🎵 Sound — music & AI news voice</h2>
+    <p class="muted">Choose before you preview or post. Press ▶ to listen. "Save as daily default" sets the sound of the automatic 1 PM Reel.</p>
+    <div class="grid2" style="margin-top:12px;align-items:start">
+      <div><label>Music</label><div id="sMusic"></div></div>
+      <div><label>AI voice (reads the headlines)</label><div id="sVoice"></div></div>
+    </div>
+    <div class="row" style="gap:10px;margin-top:12px;align-items:center"><button class="btn ghost" id="sSave">💾 Save as daily default</button><span class="muted" id="sNow"></span></div>
+  </div>
+  <div class="panel" style="margin-top:20px">
     <h2 style="margin-bottom:6px">✂️ Make your own Reel</h2>
     <p class="muted">Pick 2–8 stories, put them in order, edit the words shown on each slide, then preview and post. (A manual Reel doesn't stop the daily 1 PM Reel.)</p>
     <div class="grid2" style="margin-top:12px;align-items:start">
@@ -627,9 +636,35 @@ async function reelsView() {
       </div>
     </div>
   </div>`;
+  // ── sound picker ──
+  const MUSICS = [['breaking', 'Breaking', 'urgent news-channel beat'], ['calm', 'Calm', 'soft pad, gentle tick'], ['upbeat', 'Upbeat', 'bright, positive beat'], ['dramatic', 'Dramatic', 'slow heavy drums, deep strings'], ['none', 'No music', '']];
+  const VOICES = [['off', 'No voice', ''], ['af_heart', 'Female — American', ''], ['am_michael', 'Male — American', ''], ['bf_emma', 'Female — British', ''], ['bm_george', 'Male — British', ''], ['hf_alpha', 'Female — Indian accent', ''], ['hm_omega', 'Male — Indian accent', '']];
+  const sound = { music: 'breaking', voice: 'off' };
+  let player = null;
+  const opts = (list, name, srcOf) => list.map(([id, label, note]) => `<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid #1e2a44;margin:0;cursor:pointer">
+      <input type="radio" name="${name}" value="${id}" style="width:auto">
+      <span style="flex:1">${label}${note ? ` <span class="muted">· ${note}</span>` : ''}</span>
+      ${srcOf(id) ? `<button type="button" class="btn ghost sm" data-play="${srcOf(id)}">▶</button>` : ''}</label>`).join('');
+  $('#sMusic').innerHTML = opts(MUSICS, 'smusic', id => id === 'none' ? '' : `/assets/audio/music-${id}.mp3`);
+  $('#sVoice').innerHTML = opts(VOICES, 'svoice', id => id === 'off' ? '' : `/assets/audio/voice-${id}.mp3`);
+  const pick = () => { document.querySelectorAll('[name=smusic]').forEach(r => r.checked = r.value === sound.music); document.querySelectorAll('[name=svoice]').forEach(r => r.checked = r.value === sound.voice); };
+  const sel = () => ({ music: document.querySelector('[name=smusic]:checked')?.value || 'breaking', voice: document.querySelector('[name=svoice]:checked')?.value || 'off' });
+  v.addEventListener('click', e => {
+    const b = e.target.closest('[data-play]'); if (!b) return; e.preventDefault();
+    if (player && player.dataset.src === b.dataset.play && !player.paused) { player.pause(); b.textContent = '▶'; return; }
+    if (player) { player.pause(); document.querySelectorAll('[data-play]').forEach(x => x.textContent = '▶'); }
+    player = new Audio(b.dataset.play); player.dataset.src = b.dataset.play; player.play(); b.textContent = '⏸';
+    player.onended = () => b.textContent = '▶';
+  });
+  $('#sSave').onclick = async () => {
+    try { const r = await call({ step: 'sound', ...sel() }); Object.assign(sound, r.saved); $('#sNow').textContent = `Daily Reel: ${r.saved.music} music · ${r.saved.voice === 'off' ? 'no voice' : 'voice ' + r.saved.voice}`; toast('Saved as the daily default'); }
+    catch (e) { toast(e.message, true); }
+  };
+  pick();
   const showHist = async () => {
     try {
-      const { items, lastPosted } = await call({ step: 'history' });
+      const { items, lastPosted, sound: saved } = await call({ step: 'history' });
+      if (saved && !showHist.loaded) { Object.assign(sound, saved); pick(); showHist.loaded = true; $('#sNow').textContent = `Daily Reel: ${saved.music} music · ${saved.voice === 'off' ? 'no voice' : 'voice ' + saved.voice}`; }
       $('#rvHist').innerHTML = (lastPosted ? `<p style="margin-bottom:8px">Last posted: <b>${esc(lastPosted)}</b></p>` : '') + (items.length ? `<table>${items.map(x => `<tr><td>${esc(x.date)}</td>
         <td>${esc((x.titles || [])[0] || '')}${x.titles?.length > 1 ? ` <span class="muted">+${x.titles.length - 1} more</span>` : ''}</td>
         <td style="text-align:right;white-space:nowrap"><a href="${esc(x.url)}" target="_blank">Video</a>${x.permalink ? ` · <a href="${esc(x.permalink)}" target="_blank">Instagram ↗</a>` : ''}</td></tr>`).join('')}</table>` : 'No Reels posted yet.');
@@ -642,7 +677,7 @@ async function reelsView() {
     const msg = $('#rvMsg'); $('#rvVideo').innerHTML = '';
     const request_id = `r${Date.now()}`;
     try {
-      await call({ step: 'queue', preview, request_id });
+      await call({ step: 'queue', preview, request_id, ...sel() });
       for (let i = 0; i < 120; i++) {
         await new Promise(r => setTimeout(r, 6000));
         const s = await call({ step: 'status', request_id }).catch(() => ({ done: false }));
@@ -713,7 +748,7 @@ async function reelsView() {
     const msg = $('#mrMsg'); $('#mrVideo').innerHTML = '';
     const request_id = `m${Date.now()}`;
     try {
-      await call({ step: 'queue', preview, request_id, stories: picked.map(({ id, title, line }) => ({ id, title, line })), heading: $('#mrHead').value.trim() });
+      await call({ step: 'queue', preview, request_id, stories: picked.map(({ id, title, line }) => ({ id, title, line })), heading: $('#mrHead').value.trim(), ...sel() });
       for (let i = 0; i < 120; i++) {
         await new Promise(r => setTimeout(r, 6000));
         const s = await call({ step: 'status', request_id }).catch(() => ({ done: false }));
